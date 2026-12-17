@@ -8,7 +8,8 @@ human-held trust root.
 The package has no dependency on the surrounding repository, so a relying party
 can vendor the modules it needs for verification -- ``certificates``, ``tokens``,
 ``capabilities``, ``identity``, ``keys``, ``canonical``, ``errors``, ``protocol``
--- without taking the service, the store or the CLI.
+-- without taking the service, the store or the CLI. ``patronus`` (signed
+Patronus records in the shared contracts format) is vendorable the same way.
 """
 
 from .protocol import PROTOCOL_VERSION
