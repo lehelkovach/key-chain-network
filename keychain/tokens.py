@@ -264,7 +264,12 @@ def verify_token(
 
     if signer_jwk is not None:
         try:
-            keys.verify(keys.load_public_jwk(signer_jwk), signature, signing_input)
+            public_key = keys.load_public_jwk(signer_jwk)
+            # The kid is recomputed from the key that verifies the signature,
+            # never taken from a declared field.
+            if keys.key_id_for_jwk(signer_jwk) != header.get("kid"):
+                errors.append("token kid does not match the signing key")
+            keys.verify(public_key, signature, signing_input)
         except (SignatureError, ValidationError) as exc:
             errors.append("token signature is invalid: %s" % exc)
 

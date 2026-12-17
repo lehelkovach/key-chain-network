@@ -190,6 +190,23 @@ def verify_signature(certificate, issuer_public_jwk):
     return True
 
 
+def derived_key_id(certificate):
+    """The key id computed from a certificate's ``subject.public_key``.
+
+    Returns ``None`` when there is no usable key. Trust decisions use this value,
+    never the declared ``subject.key_id``, which is only a label the certificate
+    states about itself.
+    """
+    jwk = ((certificate or {}).get("subject") or {}).get("public_key")
+    if not isinstance(jwk, dict):
+        return None
+    try:
+        keys.load_public_jwk(jwk)
+        return keys.key_id_for_jwk(jwk)
+    except ValidationError:
+        return None
+
+
 def is_expired(certificate, now=None):
     expires_at = from_iso8601(certificate.get("expires_at"))
     if expires_at is None:
@@ -239,16 +256,16 @@ class ChainVerification:
 def _check_link(child, issuer, errors):
     """Structural checks between a certificate and the one that signed it."""
     child_issuer = child.get("issuer") or {}
-    issuer_subject = issuer.get("subject") or {}
+    issuer_key_id = derived_key_id(issuer)
 
-    if child_issuer.get("key_id") != issuer_subject.get("key_id"):
+    if child_issuer.get("key_id") != issuer_key_id:
         errors.append(
             "issuer key_id mismatch: %s declares issuer %s but next certificate "
             "holds %s"
             % (
                 subject_reference(child),
                 child_issuer.get("key_id"),
-                issuer_subject.get("key_id"),
+                issuer_key_id,
             )
         )
     declared_cert_id = child_issuer.get("cert_id")
@@ -371,6 +388,12 @@ def verify_chain(chain, trusted_root_key_ids, now=None, is_revoked=None):
             errors.append("%s is not yet valid" % (subject_reference(certificate),))
         if is_revoked is not None and is_revoked(certificate):
             errors.append("%s is revoked" % (subject_reference(certificate),))
+        declared_key_id = (certificate.get("subject") or {}).get("key_id")
+        if declared_key_id != derived_key_id(certificate):
+            errors.append(
+                "chain[%d] subject key_id does not match its public_key"
+                % index
+            )
 
     root = chain[-1]
     if root.get("cert_type") != CERT_TYPE_ROOT:
@@ -393,9 +416,11 @@ def verify_chain(chain, trusted_root_key_ids, now=None, is_revoked=None):
         if index != len(chain) - 1:
             _check_link(certificate, issuer_certificate, errors)
 
-    root_key_id = (root.get("subject") or {}).get("key_id")
+    # Trust is decided on the key the root actually carries, not on the key_id
+    # it declares: a self-signed certificate can declare anything.
+    root_key_id = derived_key_id(root)
     trusted = set(trusted_root_key_ids or ())
-    if root_key_id not in trusted:
+    if root_key_id is None or root_key_id not in trusted:
         errors.append("root key %s is not trusted" % root_key_id)
 
     leaf = chain[0]

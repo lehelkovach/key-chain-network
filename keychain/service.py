@@ -250,17 +250,33 @@ class KeyChainService:
         except NotFoundError:
             return None
 
+    def is_root_revoked(self, root):
+        return self.store.is_key_revoked(root["key_id"])
+
+    def active_roots(self):
+        """Roots that have not been revoked: the only ones anything may trust."""
+        revoked = self.store.revoked_key_ids()
+        return [root for root in self.store.list_roots() if root["key_id"] not in revoked]
+
     def trusted_root_key_ids(self):
-        return [root["key_id"] for root in self.store.list_roots()]
+        return [root["key_id"] for root in self.active_roots()]
 
     def jwks(self):
-        """Public keys a relying party may need to verify authority-signed tokens."""
+        """Public keys a relying party may need to verify authority-signed tokens.
+
+        Revoked roots are left out, so a token they signed no longer resolves.
+        """
         return {
             "keys": [
                 dict(root["public_jwk"], use="sig", alg=keys.JWS_ALGORITHM)
-                for root in self.store.list_roots()
+                for root in self.active_roots()
             ]
         }
+
+    def _require_active_root(self, root):
+        if self.is_root_revoked(root):
+            raise RevokedError("trust root %s is revoked" % root["name"])
+        return root
 
     def _root_private_key(self, root):
         sealed = root.get("sealed_private_key")
@@ -644,7 +660,7 @@ class KeyChainService:
         mint (HTTP 201) from an idempotent resolve (HTTP 200).
         """
         request = self._normalize_mint_request(payload, require_medium=require_medium)
-        root = self.resolve_root(request["root"])
+        root = self._require_active_root(self.resolve_root(request["root"]))
         parent = self._resolve_parent(request)
         request["ordinal_path"] = self._resolve_ordinal_path(request, parent)
         logical_handle = identity.build_logical_handle(
@@ -1021,7 +1037,7 @@ class KeyChainService:
             capabilities if capabilities is not None else agent["capabilities"],
             agent["capabilities"],
         )
-        root = self.store.get_root(agent["root_id"])
+        root = self._require_active_root(self.store.get_root(agent["root_id"]))
         chain = self.store.get_certificate_chain(agent["cert_id"])
         subject = dict((chain[0].get("subject") or {}) if chain else {})
         endpoints = self.store.list_endpoints(agent["agent_uuid"])

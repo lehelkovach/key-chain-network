@@ -143,7 +143,7 @@ def create_app(service=None, config=None):
                         "is_default": root["is_default"],
                         "certificate": service_.store.get_certificate(root["cert_id"]),
                     }
-                    for root in service_.store.list_roots()
+                    for root in service_.active_roots()
                 ]
             }
         )
@@ -189,6 +189,7 @@ def create_app(service=None, config=None):
                         "capabilities": root["capabilities"],
                         "is_default": root["is_default"],
                         "has_private_key": bool(root["sealed_private_key"]),
+                        "revoked": service_.is_root_revoked(root),
                         "created_at": root["created_at"],
                     }
                     for root in service_.store.list_roots()

@@ -178,16 +178,20 @@ For every certificate:
 1. `kc_version` is `kc1` and `cert_type` is known.
 2. Not expired and not future-dated, allowing 60 seconds of clock skew.
 3. Not revoked, if a predicate was supplied.
-4. Its signature verifies against the next certificate's
+4. Its `subject.key_id` equals the RFC 7638 thumbprint of its own
+   `subject.public_key`. The declared key id is a label; every trust decision
+   below uses the key id computed from the key.
+5. Its signature verifies against the next certificate's
    `subject.public_key` (the root verifies against its own).
 
 For every link between a certificate and its issuer:
 
-5. `issuer.key_id` equals the issuer's `subject.key_id`, and `issuer.cert_id`,
+6. `issuer.key_id` equals the key id computed from the issuer's
+   `subject.public_key`, and `issuer.cert_id`,
    when present, equals the issuer's `cert_id`.
-6. The certificate does not expire later than its issuer.
-7. Its capabilities are covered by the issuer's.
-8. When both are agent certificates in the same `(brand, repo_locale)`
+7. The certificate does not expire later than its issuer.
+8. Its capabilities are covered by the issuer's.
+9. When both are agent certificates in the same `(brand, repo_locale)`
    namespace, the subject's ordinal path is a direct child of the issuer's, and a
    declared `parent_agent_uuid` matches the issuing agent. Across namespaces no
    ordinal relationship is required: an orchestrator in one repo may legitimately
@@ -195,8 +199,12 @@ For every link between a certificate and its issuer:
 
 Finally:
 
-9. The last certificate is a self-signed root whose `subject.key_id` is trusted.
-10. Chain length is at most 16.
+10. The last certificate is a self-signed root whose key id, computed from its
+    `subject.public_key`, is trusted.
+11. Chain length is at most 16.
+
+A token's header `kid` must equal the key id computed from the key that verifies
+its signature (the leaf's `subject.public_key`, or the JWKS entry).
 
 All failures are collected; verification returns every problem rather than the
 first. On success the caller gets the leaf subject, the leaf capability set, the
@@ -363,6 +371,13 @@ A revoked handle cannot be re-minted. Revocation is recorded, so a verifier with
 access to KeyChain rejects both the chain and any token already issued; an offline
 verifier holding only a pinned root key will accept a previously issued token
 until it expires, which is why token TTLs are short by default.
+
+Revoking a trust root removes it from the trusted set, from
+`/.well-known/keychain/jwks.json` and from `/.well-known/keychain/roots.json`
+(`GET /trust/roots` still lists it with `revoked: true`). Chains and tokens
+through it then fail verification at KeyChain, and minting or issuing tokens
+under it is refused with `403 revoked`. A relying party that pinned the root
+must remove it itself; KeyChain cannot reach an offline pin.
 
 `GET /revocations?since=<timestamp>` is the list a relying party polls to keep a
 local deny list.
