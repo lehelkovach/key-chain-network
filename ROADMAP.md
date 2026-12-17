@@ -78,6 +78,16 @@ own, and the bus can adopt it in stages without ever depending on it.
 - [ ] Optional OPA-compatible hook, matching the pattern the ACP v2 dev plan
       anticipates for the bus.
 
+## Patronus
+
+KeyChain's rungs for the Patronus personal agent (KC-1 to KC-4) and their status
+are in [docs/patronus/LADDER.md](docs/patronus/LADDER.md).
+
+- [x] KC-1 review: [docs/reviews/2026-12-17-patronus-review.md](docs/reviews/2026-12-17-patronus-review.md)
+- [x] KC-2 Patronus record profile: `keychain/patronus.py`
+- [ ] KC-3 atomic reserve and spend; revocation freshness
+- [ ] KC-4 comparison with Biscuit
+
 ## Non-goals
 
 - Becoming a message bus, a task scheduler, or a secrets manager.
