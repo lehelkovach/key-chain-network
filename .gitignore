@@ -19,3 +19,7 @@ keychain.db*
 .env
 .env.*
 !.env.example
+
+# Packaging output
+build/
+dist/
