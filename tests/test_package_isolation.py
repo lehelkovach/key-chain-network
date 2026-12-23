@@ -32,6 +32,9 @@ VENDORABLE_MODULES = (
     "certificates",
     "tokens",
     "patronus",
+    "jws",
+    "civic_lab",
+    "revocation",
 )
 
 PACKAGE_MODULES = sorted(

@@ -182,6 +182,7 @@ Everything except `/health` and the two `.well-known` documents requires
 | `POST` | `/tokens/issue` | Issue a capability token |
 | `POST` | `/tokens/verify` | Verify a token (`403` when invalid) |
 | `GET` | `/revocations` | Revocation list, filterable by `since` |
+| `GET` | `/revocations/snapshot` | The complete revocation state as a root-signed JWS; verifiers refuse it after 60 s |
 | `GET` | `/audit` | Mint and revocation audit trail |
 
 Request and response shapes are specified in [`schemas/`](schemas/) and covered
@@ -274,7 +275,11 @@ keychain/keys.py           Ed25519, JWK, thumbprints, key sealing
 keychain/capabilities.py   capability grammar and attenuation
 keychain/certificates.py   issuance and chain verification
 keychain/tokens.py         compact EdDSA JWS capability tokens
-keychain/store.py          SQLite persistence
+keychain/jws.py            typed compact JWS with canonical payloads
+keychain/patronus.py       Patronus records (shared contracts format)
+keychain/civic_lab.py      civic-lab/0.1 verifier (receipts, grants, read mandates)
+keychain/revocation.py     signed revocation snapshots and freshness
+keychain/store.py          SQLite persistence and the use ledger
 keychain/service.py        the minting authority
 server.py                  Flask HTTP surface
 keychain_cli.py            offline CLI
@@ -286,6 +291,11 @@ keychain_cli.py            offline CLI
   certificates and tokens, verification algorithm, conflict matrix.
 - [`docs/IAC_BUS_INTEGRATION.md`](docs/IAC_BUS_INTEGRATION.md) — how to wire
   this into IAC-Bus, staged so nothing breaks.
+- [`docs/CIVIC-LAB-ADAPTER.md`](docs/CIVIC-LAB-ADAPTER.md) — the civic-lab/0.1
+  verifier: JWS envelope, record fields, denial codes, what the other repos
+  produce and consume.
+- [`docs/patronus/LADDER.md`](docs/patronus/LADDER.md) — Patronus rungs KC-1 to
+  KC-4 and their status.
 - [`docs/sql/KEYCHAIN_SCHEMA.sql`](docs/sql/KEYCHAIN_SCHEMA.sql) — Postgres DDL.
 - [`ROADMAP.md`](ROADMAP.md) — what is built and what comes next.
 - [`AGENTS.md`](AGENTS.md) — instructions for agents working on this repo.

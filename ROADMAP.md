@@ -85,7 +85,8 @@ are in [docs/patronus/LADDER.md](docs/patronus/LADDER.md).
 
 - [x] KC-1 review: [docs/reviews/2026-12-17-patronus-review.md](docs/reviews/2026-12-17-patronus-review.md)
 - [x] KC-2 Patronus record profile: `keychain/patronus.py`
-- [ ] KC-3 atomic reserve and spend; revocation freshness
+- [x] KC-3 atomic reserve and spend; revocation freshness: `keychain/store.py` ledger, `keychain/revocation.py`, `GET /revocations/snapshot`
+- [x] civic-lab/0.1 offline verifier: `keychain/civic_lab.py`, [docs/CIVIC-LAB-ADAPTER.md](docs/CIVIC-LAB-ADAPTER.md)
 - [ ] KC-4 comparison with Biscuit
 
 ## Non-goals
