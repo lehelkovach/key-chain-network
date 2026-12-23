@@ -219,7 +219,8 @@ See [`.env.example`](.env.example) for the annotated list. The ones that matter:
 | --- | --- | --- |
 | `KEYCHAIN_MASTER_KEY` | *(none)* | 32 bytes, hex or base64url. Required to hold private keys |
 | `KEYCHAIN_ALLOW_PLAINTEXT_KEYS` | `0` | Local development escape hatch; surfaced on `/health` |
-| `KEYCHAIN_API_TOKEN` | *(none)* | Bearer token. Empty disables auth |
+| `KEYCHAIN_API_TOKEN` | *(none)* | Bearer token, compared in constant time. **Required**: empty refuses to start |
+| `KEYCHAIN_ALLOW_ANONYMOUS` | `0` | Local development only: run with no token and no auth on any route; logged loudly at start |
 | `KEYCHAIN_DB_PATH` | `keychain.db` | SQLite path, or `:memory:` |
 | `KEYCHAIN_PORT` | `8102` | Chosen to sit beside IAC-Bus on `8101` |
 | `KEYCHAIN_AUTO_BOOTSTRAP_ROOT` | `0` | Create a default root on first start |
@@ -246,6 +247,12 @@ See [`.env.example`](.env.example) for the annotated list. The ones that matter:
   working credentials.
 - **Signatures cover canonical JSON** with floats rejected rather than rounded,
   so the bytes that were signed are always reproducible.
+- **HTTP auth fails closed.** Every route except `/health` and the two
+  `.well-known` documents needs the operator bearer token, compared with
+  `hmac.compare_digest`. An empty `KEYCHAIN_API_TOKEN` is a startup error, not
+  open access; `KEYCHAIN_ALLOW_ANONYMOUS=1` is the explicit, logged opt-out for
+  local development. The token is still one shared operator secret, not
+  per-caller authorization (review finding F5, second half, remains open).
 
 ## Development
 

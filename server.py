@@ -12,13 +12,20 @@ Run locally:
     KEYCHAIN_API_TOKEN=devtoken KEYCHAIN_DB_PATH=:memory: python3 server.py
 """
 
+import hmac
 import logging
 import os
+import sys
 
 from flask import Flask, g, jsonify, request
 
 from keychain.config import KeyChainConfig
-from keychain.errors import KeyChainError, UnauthorizedError, ValidationError
+from keychain.errors import (
+    ConfigurationError,
+    KeyChainError,
+    UnauthorizedError,
+    ValidationError,
+)
 from keychain.protocol import PROTOCOL_VERSION
 from keychain.service import KeyChainService
 from keychain.store import KeyChainStore
@@ -42,6 +49,22 @@ def create_app(service=None, config=None):
     )
     logger = logging.getLogger("keychain.server")
 
+    # Review finding F5: with no token every mutating route was anonymous.
+    # The service now refuses to start unless the operator says so in writing.
+    if not config.api_token and not config.allow_anonymous:
+        raise ConfigurationError(
+            "KEYCHAIN_API_TOKEN is empty. Set a bearer token, or set "
+            "KEYCHAIN_ALLOW_ANONYMOUS=1 to run every route, mint and revoke "
+            "included, without authentication (local development only)."
+        )
+    if not config.api_token:
+        logger.warning(
+            "ANONYMOUS ACCESS ENABLED: KEYCHAIN_API_TOKEN is empty and "
+            "KEYCHAIN_ALLOW_ANONYMOUS is set. Every route, including mint and "
+            "revoke, accepts unauthenticated requests. Never run this way "
+            "outside local development."
+        )
+
     app = Flask(__name__)
     app.config["KEYCHAIN_CONFIG"] = config
     if service is None:
@@ -63,7 +86,9 @@ def create_app(service=None, config=None):
             return None
         header = request.headers.get("Authorization", "")
         presented = header[7:].strip() if header.startswith("Bearer ") else ""
-        if presented != config.api_token:
+        if not hmac.compare_digest(
+            presented.encode("utf-8"), config.api_token.encode("utf-8")
+        ):
             return jsonify(UnauthorizedError("Unauthorized").to_dict()), 401
         g.actor = "operator"
         return None
@@ -387,7 +412,11 @@ def create_app(service=None, config=None):
 
 def main():
     config = KeyChainConfig.from_env()
-    app = create_app(config=config)
+    try:
+        app = create_app(config=config)
+    except ConfigurationError as exc:
+        print("keychain: refusing to start: %s" % exc.message, file=sys.stderr)
+        sys.exit(2)
     app.run(
         host=os.environ.get("KEYCHAIN_HOST", "0.0.0.0"),
         port=config.port,

@@ -39,14 +39,62 @@ class TestAuth:
         )
         assert response.status_code == 401
 
-    def test_auth_is_optional_when_no_token_is_configured(self, service):
+    def test_an_empty_token_refuses_to_start(self, service):
+        """Review finding F5: no token must not mean no auth."""
+        from keychain.errors import ConfigurationError
         from server import create_app
 
         service.config.api_token = ""
-        app = create_app(service=service, config=service.config)
+        with pytest.raises(ConfigurationError) as info:
+            create_app(service=service, config=service.config)
+        assert "KEYCHAIN_ALLOW_ANONYMOUS" in str(info.value)
+
+    def test_anonymous_access_needs_an_explicit_opt_in(self, service, caplog):
+        from server import create_app
+
+        service.config.api_token = ""
+        service.config.allow_anonymous = True
+        with caplog.at_level("WARNING", logger="keychain.server"):
+            app = create_app(service=service, config=service.config)
+        assert any("ANONYMOUS ACCESS ENABLED" in record.message for record in caplog.records)
         app.testing = True
         with app.test_client() as open_client:
-            assert open_client.get("/metrics").status_code == 200
+            payload = open_client.get("/metrics").json
+            assert payload["config"]["auth_required"] is False
+            assert payload["config"]["anonymous_allowed"] is True
+
+    def test_the_opt_in_is_ignored_when_a_token_is_set(self, service):
+        from server import create_app
+
+        service.config.allow_anonymous = True
+        app = create_app(service=service, config=service.config)
+        app.testing = True
+        with app.test_client() as guarded:
+            assert guarded.get("/metrics").status_code == 401
+
+    def test_a_token_that_shares_a_prefix_is_rejected(self, client):
+        response = client.post(
+            "/agents/mint", json={}, headers={"Authorization": "Bearer test-token-x"}
+        )
+        assert response.status_code == 401
+        response = client.post(
+            "/agents/mint", json={}, headers={"Authorization": "Bearer test-toke"}
+        )
+        assert response.status_code == 401
+
+    def test_the_comparison_is_constant_time(self, monkeypatch, client):
+        import hmac
+
+        calls = []
+        real = hmac.compare_digest
+
+        def spy(a, b):
+            calls.append((a, b))
+            return real(a, b)
+
+        monkeypatch.setattr(hmac, "compare_digest", spy)
+        client.post("/agents/mint", json={}, headers={"Authorization": "Bearer nope"})
+        assert calls and calls[-1][0] == b"nope"
 
 
 class TestHealthAndMetrics:

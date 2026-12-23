@@ -66,6 +66,7 @@ class KeyChainConfig:
         default_root_name=DEFAULT_ROOT_NAME,
         issuer_mode=ISSUER_AUTO,
         log_level="INFO",
+        allow_anonymous=False,
     ):
         if uuid_mode not in identity.UUID_MODES:
             raise ConfigurationError(
@@ -88,6 +89,7 @@ class KeyChainConfig:
         self.default_root_name = default_root_name
         self.issuer_mode = issuer_mode
         self.log_level = log_level
+        self.allow_anonymous = bool(allow_anonymous)
 
     @classmethod
     def from_env(cls, env=None):
@@ -119,6 +121,7 @@ class KeyChainConfig:
             issuer_mode=env.get("KEYCHAIN_ISSUER_MODE", ISSUER_AUTO).strip()
             or ISSUER_AUTO,
             log_level=env.get("KEYCHAIN_LOG_LEVEL", "INFO").upper(),
+            allow_anonymous=_bool(env, "KEYCHAIN_ALLOW_ANONYMOUS", False),
         )
 
     def to_dict(self):
@@ -135,4 +138,5 @@ class KeyChainConfig:
             "auto_bootstrap_root": self.auto_bootstrap_root,
             "issuer_mode": self.issuer_mode,
             "auth_required": bool(self.api_token),
+            "anonymous_allowed": self.allow_anonymous,
         }
