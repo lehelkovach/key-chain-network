@@ -20,3 +20,10 @@ file is consumed by GovernChain and HumanKey, so the digest definition in it
 must not change: `actionDigest = base64url(SHA-256("civic-lab/0.1/action\n" +
 JCS(action)))`, unpadded. `tests/test_civic_lab.py` reproduces every vector
 through `keychain/civic_lab.py`.
+
+## humankey_controller_receipt_example.json
+
+A ControllerReceipt produced by the TypeScript HumanKey package
+(`human-key-core`, `test/vectors/controller_receipt_example.json`) from a fixed
+test seed. `tests/test_humankey_vector.py` verifies it here unchanged, issues a
+Grant from it, and refuses a tampered copy. Keep the two files identical.
