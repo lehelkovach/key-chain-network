@@ -184,9 +184,45 @@ CREATE TABLE IF NOT EXISTS civic_effects (
     effect_id     TEXT NOT NULL UNIQUE,
     accepted_at   INTEGER NOT NULL
 );
+
+-- civic-lab HTTP adapter: which external key may sign which record type for
+-- which issuer. A retired key stays on record (historical evidence still
+-- verifies) but is refused for new authorization.
+CREATE TABLE IF NOT EXISTS civic_issuers (
+    issuer     TEXT NOT NULL,
+    typ        TEXT NOT NULL,
+    kid        TEXT NOT NULL,
+    public_jwk TEXT NOT NULL,
+    retired    INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    retired_at TEXT,
+    PRIMARY KEY (issuer, typ, kid)
+);
+CREATE INDEX IF NOT EXISTS idx_civic_issuers_kid ON civic_issuers(kid);
+
+-- civic-lab lab status store: KeyChain is not the source of truth for subject
+-- or mandate status; these rows are what the operator asserted for the lab,
+-- with the second they were asserted so the freshness bound applies.
+CREATE TABLE IF NOT EXISTS civic_subject_status (
+    polity           TEXT NOT NULL,
+    subject          TEXT NOT NULL,
+    credential_epoch INTEGER NOT NULL,
+    admission_epoch  INTEGER NOT NULL,
+    eligibility_slot TEXT NOT NULL,
+    revoked          INTEGER NOT NULL DEFAULT 0,
+    suspended        INTEGER NOT NULL DEFAULT 0,
+    as_of            INTEGER NOT NULL,
+    PRIMARY KEY (polity, subject)
+);
+
+CREATE TABLE IF NOT EXISTS civic_mandate_status (
+    mandate_id TEXT PRIMARY KEY,
+    revoked    INTEGER NOT NULL DEFAULT 0,
+    as_of      INTEGER NOT NULL
+);
 """
 
-SCHEMA_VERSION = "2"
+SCHEMA_VERSION = "3"
 
 
 def _loads(value, fallback):
@@ -925,3 +961,124 @@ class KeyChainStore:
                 connection.rollback()
                 raise
         return self.get_effect(request)
+
+    # -- civic-lab issuers and lab status (HTTP adapter) -----------------------
+
+    def insert_civic_issuer(self, issuer, typ, kid, public_jwk):
+        """Record a trusted external key; idempotent for an identical row.
+
+        Raises :class:`ConflictError` (``ISSUER_RETIRED``) when the same
+        ``(issuer, typ, kid)`` was retired: a retired key never comes back.
+        """
+        existing = self.get_civic_issuer(issuer, typ, kid)
+        if existing is not None:
+            if existing["retired"]:
+                raise ConflictError(
+                    "key %s is retired for %s %s" % (kid, issuer, typ),
+                    conflict_code="ISSUER_RETIRED",
+                )
+            return existing
+        self._execute(
+            "INSERT INTO civic_issuers(issuer, typ, kid, public_jwk, retired, created_at) "
+            "VALUES(?, ?, ?, ?, 0, ?)",
+            (issuer, typ, kid, json.dumps(public_jwk, sort_keys=True), to_iso8601(utcnow())),
+        )
+        return self.get_civic_issuer(issuer, typ, kid)
+
+    def _hydrate_civic_issuer(self, row):
+        if row is None:
+            return None
+        row["public_jwk"] = _loads(row["public_jwk"], {})
+        row["retired"] = bool(row["retired"])
+        return row
+
+    def get_civic_issuer(self, issuer, typ, kid):
+        return self._hydrate_civic_issuer(
+            self._query_one(
+                "SELECT * FROM civic_issuers WHERE issuer = ? AND typ = ? AND kid = ?",
+                (issuer, typ, kid),
+            )
+        )
+
+    def list_civic_issuers(self, include_retired=True):
+        sql = "SELECT * FROM civic_issuers"
+        if not include_retired:
+            sql += " WHERE retired = 0"
+        rows = self._query_all(sql + " ORDER BY issuer, typ, kid")
+        return [self._hydrate_civic_issuer(row) for row in rows]
+
+    def retire_civic_issuer_key(self, kid):
+        """Retire every ``(issuer, typ)`` entry for ``kid``; returns the rows.
+
+        Raises :class:`NotFoundError` when the kid is unknown. Retiring an
+        already retired key is a no-op that still returns its rows.
+        """
+        rows = self._query_all("SELECT * FROM civic_issuers WHERE kid = ?", (kid,))
+        if not rows:
+            raise NotFoundError("no trusted civic-lab key %s" % kid)
+        self._execute(
+            "UPDATE civic_issuers SET retired = 1, retired_at = COALESCE(retired_at, ?) "
+            "WHERE kid = ?",
+            (to_iso8601(utcnow()), kid),
+        )
+        return [
+            self._hydrate_civic_issuer(row)
+            for row in self._query_all(
+                "SELECT * FROM civic_issuers WHERE kid = ? ORDER BY issuer, typ", (kid,)
+            )
+        ]
+
+    def upsert_civic_subject_status(self, polity, subject, credential_epoch,
+                                    admission_epoch, eligibility_slot, as_of,
+                                    revoked=False, suspended=False):
+        for name, value in (("credential_epoch", credential_epoch),
+                            ("admission_epoch", admission_epoch), ("as_of", as_of)):
+            if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+                raise ValidationError("%s must be a non-negative integer" % name)
+        if not isinstance(eligibility_slot, str) or not eligibility_slot:
+            raise ValidationError("eligibility_slot must be a non-empty string")
+        self._execute(
+            "INSERT INTO civic_subject_status("
+            "polity, subject, credential_epoch, admission_epoch, eligibility_slot, "
+            "revoked, suspended, as_of) VALUES(?, ?, ?, ?, ?, ?, ?, ?) "
+            "ON CONFLICT(polity, subject) DO UPDATE SET "
+            "credential_epoch = excluded.credential_epoch, "
+            "admission_epoch = excluded.admission_epoch, "
+            "eligibility_slot = excluded.eligibility_slot, "
+            "revoked = excluded.revoked, suspended = excluded.suspended, "
+            "as_of = excluded.as_of",
+            (polity, subject, credential_epoch, admission_epoch, eligibility_slot,
+             1 if revoked else 0, 1 if suspended else 0, as_of),
+        )
+        return self.get_civic_subject_status(polity, subject)
+
+    def get_civic_subject_status(self, polity, subject):
+        row = self._query_one(
+            "SELECT * FROM civic_subject_status WHERE polity = ? AND subject = ?",
+            (polity, subject),
+        )
+        if row is None:
+            return None
+        row["revoked"] = bool(row["revoked"])
+        row["suspended"] = bool(row["suspended"])
+        return row
+
+    def upsert_civic_mandate_status(self, mandate_id, as_of, revoked=False):
+        if not isinstance(as_of, int) or isinstance(as_of, bool) or as_of < 0:
+            raise ValidationError("as_of must be a non-negative integer")
+        self._execute(
+            "INSERT INTO civic_mandate_status(mandate_id, revoked, as_of) VALUES(?, ?, ?) "
+            "ON CONFLICT(mandate_id) DO UPDATE SET revoked = excluded.revoked, "
+            "as_of = excluded.as_of",
+            (mandate_id, 1 if revoked else 0, as_of),
+        )
+        return self.get_civic_mandate_status(mandate_id)
+
+    def get_civic_mandate_status(self, mandate_id):
+        row = self._query_one(
+            "SELECT * FROM civic_mandate_status WHERE mandate_id = ?", (mandate_id,)
+        )
+        if row is None:
+            return None
+        row["revoked"] = bool(row["revoked"])
+        return row

@@ -206,6 +206,41 @@ CREATE TABLE IF NOT EXISTS civic_effects (
     accepted_at   BIGINT NOT NULL
 );
 
+-- civic-lab HTTP adapter: external keys trusted to sign one record type for
+-- one issuer. A retired key stays on record but is refused for new work.
+CREATE TABLE IF NOT EXISTS civic_issuers (
+    issuer     TEXT NOT NULL,
+    typ        TEXT NOT NULL,
+    kid        TEXT NOT NULL,
+    public_jwk JSONB NOT NULL,
+    retired    BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    retired_at TIMESTAMPTZ,
+    PRIMARY KEY (issuer, typ, kid)
+);
+CREATE INDEX IF NOT EXISTS idx_civic_issuers_kid ON civic_issuers(kid);
+
+-- Lab status store. KeyChain is not the source of truth for subject or mandate
+-- status; these are the operator's assertions for the lab, with as_of (Unix
+-- seconds) so the 60 s freshness bound applies to them too.
+CREATE TABLE IF NOT EXISTS civic_subject_status (
+    polity           TEXT NOT NULL,
+    subject          TEXT NOT NULL,
+    credential_epoch BIGINT NOT NULL,
+    admission_epoch  BIGINT NOT NULL,
+    eligibility_slot TEXT NOT NULL,
+    revoked          BOOLEAN NOT NULL DEFAULT FALSE,
+    suspended        BOOLEAN NOT NULL DEFAULT FALSE,
+    as_of            BIGINT NOT NULL,
+    PRIMARY KEY (polity, subject)
+);
+
+CREATE TABLE IF NOT EXISTS civic_mandate_status (
+    mandate_id TEXT PRIMARY KEY,
+    revoked    BOOLEAN NOT NULL DEFAULT FALSE,
+    as_of      BIGINT NOT NULL
+);
+
 -- ---------------------------------------------------------------------------
 -- Convenience view: the identity facts IAC-Bus needs for routing and history
 -- ---------------------------------------------------------------------------
