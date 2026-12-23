@@ -1,5 +1,13 @@
 # key-chain-network
 
+**Start here for the cyber-sovereignty design** · [White paper](docs/SOVEREIGNTY-WHITEPAPER.md) · [Coding agent handoff](docs/BUILD-HANDOFF.md) · [Shared test profile](docs/INTEGRATION-PROFILE.md)
+
+The design documents above are proposals and acceptance criteria for the
+civic-lab authorization profile. The implementation below is the agent
+identity minting service (branch `patronus`, now on `main`); the
+[white paper](docs/SOVEREIGNTY-WHITEPAPER.md) explains how the two fit
+together and what must not be inferred from one about the other.
+
 KeyChain mints identities for agents.
 
 Give it a brand, a repo and a role, and it returns an `agent_uuid`, a readable
