@@ -1,0 +1,65 @@
+{
+  "profile": "civic-lab/0.1",
+  "typ": "civic-lab/ControllerReceipt+jws",
+  "note": "Deterministic ControllerReceipt example for cross-implementation checks. The private key is a published test seed and must never be trusted anywhere. kid = RFC 7638 thumbprint of publicKeyJwk (members crv, kty, x, no whitespace). Header and payload segments are RFC 8785 canonical JSON; signature is Ed25519 over ASCII(b64u(header) + \".\" + b64u(payload)).",
+  "privateKeySeedHex": "4c6162206669787475726520736565642c206e6f742061207265616c206b6579",
+  "privateKeySeedText": "Lab fixture seed, not a real key",
+  "publicKeyRawBase64url": "jDMQGcmfO3x1ohvdSZrw5JR8GEvXabWOPc2FBFKlTuY",
+  "publicKeyJwk": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "jDMQGcmfO3x1ohvdSZrw5JR8GEvXabWOPc2FBFKlTuY"
+  },
+  "kid": "eOMyFTBhgxjBiI9_fu-ymkcJusOte_OqfC5688JckX4",
+  "thumbprintInput": "{\"crv\":\"Ed25519\",\"kty\":\"OKP\",\"x\":\"jDMQGcmfO3x1ohvdSZrw5JR8GEvXabWOPc2FBFKlTuY\"}",
+  "issuerDescriptor": {
+    "issuer": "humankey-lab",
+    "typ": "civic-lab/ControllerReceipt+jws",
+    "kid": "eOMyFTBhgxjBiI9_fu-ymkcJusOte_OqfC5688JckX4",
+    "publicKeyJwk": {
+      "kty": "OKP",
+      "crv": "Ed25519",
+      "x": "jDMQGcmfO3x1ohvdSZrw5JR8GEvXabWOPc2FBFKlTuY"
+    }
+  },
+  "action": {
+    "profile": "civic-lab/0.1",
+    "request": "req-007",
+    "aud": "governchain-lab",
+    "polity": "coop-a",
+    "action": "ballot.cast",
+    "actorKind": "human",
+    "subject": "member-b",
+    "motion": "meeting-day@2",
+    "charter": "charter@1",
+    "franchise": "roster@4",
+    "deliberation": "reasons@9",
+    "choice": "yes",
+    "issuedAt": 1800000000,
+    "expiresAt": 1800000120
+  },
+  "actionDigest": "REj0n-E3RgmOJVyyAQKB_m89hbUUdzN5rjhkwhJU_rc",
+  "now": 1800000060,
+  "protectedHeader": {
+    "alg": "EdDSA",
+    "kid": "eOMyFTBhgxjBiI9_fu-ymkcJusOte_OqfC5688JckX4",
+    "typ": "civic-lab/ControllerReceipt+jws"
+  },
+  "protectedHeaderCanonical": "{\"alg\":\"EdDSA\",\"kid\":\"eOMyFTBhgxjBiI9_fu-ymkcJusOte_OqfC5688JckX4\",\"typ\":\"civic-lab/ControllerReceipt+jws\"}",
+  "receipt": {
+    "profile": "civic-lab/0.1",
+    "issuer": "humankey-lab",
+    "receiptId": "rcpt-example-001",
+    "subject": "member-b",
+    "polity": "coop-a",
+    "request": "req-007",
+    "actionDigest": "REj0n-E3RgmOJVyyAQKB_m89hbUUdzN5rjhkwhJU_rc",
+    "aud": "governchain-lab",
+    "verifiedAt": 1800000060,
+    "expiresAt": 1800000120,
+    "credentialEpoch": 1,
+    "userVerified": true
+  },
+  "payloadCanonical": "{\"actionDigest\":\"REj0n-E3RgmOJVyyAQKB_m89hbUUdzN5rjhkwhJU_rc\",\"aud\":\"governchain-lab\",\"credentialEpoch\":1,\"expiresAt\":1800000120,\"issuer\":\"humankey-lab\",\"polity\":\"coop-a\",\"profile\":\"civic-lab/0.1\",\"receiptId\":\"rcpt-example-001\",\"request\":\"req-007\",\"subject\":\"member-b\",\"userVerified\":true,\"verifiedAt\":1800000060}",
+  "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImVPTXlGVEJoZ3hqQmlJOV9mdS15bWtjSnVzT3RlX09xZkM1Njg4SmNrWDQiLCJ0eXAiOiJjaXZpYy1sYWIvQ29udHJvbGxlclJlY2VpcHQrandzIn0.eyJhY3Rpb25EaWdlc3QiOiJSRWowbi1FM1JnbU9KVnl5QVFLQl9tODloYlVVZHpONXJqaGt3aEpVX3JjIiwiYXVkIjoiZ292ZXJuY2hhaW4tbGFiIiwiY3JlZGVudGlhbEVwb2NoIjoxLCJleHBpcmVzQXQiOjE4MDAwMDAxMjAsImlzc3VlciI6Imh1bWFua2V5LWxhYiIsInBvbGl0eSI6ImNvb3AtYSIsInByb2ZpbGUiOiJjaXZpYy1sYWIvMC4xIiwicmVjZWlwdElkIjoicmNwdC1leGFtcGxlLTAwMSIsInJlcXVlc3QiOiJyZXEtMDA3Iiwic3ViamVjdCI6Im1lbWJlci1iIiwidXNlclZlcmlmaWVkIjp0cnVlLCJ2ZXJpZmllZEF0IjoxODAwMDAwMDYwfQ._vJPxhFxrwS2vmk6pxDfamQH961pJdN1jAhb973WY-2D6wTZs2kKPguY2sqwI5HikgnCsCAlt6ymdR1ms4MoAg"
+}

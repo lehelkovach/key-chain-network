@@ -1,0 +1,45 @@
+{
+  "profile": "civic-lab/0.1",
+  "now": 1800000060,
+  "digestPrefix": "civic-lab/0.1/action\n",
+  "vectors": [
+    {
+      "name": "ballot-cast-positive",
+      "action": {
+        "profile": "civic-lab/0.1",
+        "request": "req-007",
+        "aud": "governchain-lab",
+        "polity": "coop-a",
+        "action": "ballot.cast",
+        "actorKind": "human",
+        "subject": "member-b",
+        "motion": "meeting-day@2",
+        "charter": "charter@1",
+        "franchise": "roster@4",
+        "deliberation": "reasons@9",
+        "choice": "yes",
+        "issuedAt": 1800000000,
+        "expiresAt": 1800000120
+      },
+      "canonical": "{\"action\":\"ballot.cast\",\"actorKind\":\"human\",\"aud\":\"governchain-lab\",\"charter\":\"charter@1\",\"choice\":\"yes\",\"deliberation\":\"reasons@9\",\"expiresAt\":1800000120,\"franchise\":\"roster@4\",\"issuedAt\":1800000000,\"motion\":\"meeting-day@2\",\"polity\":\"coop-a\",\"profile\":\"civic-lab/0.1\",\"request\":\"req-007\",\"subject\":\"member-b\"}",
+      "actionDigest": "REj0n-E3RgmOJVyyAQKB_m89hbUUdzN5rjhkwhJU_rc"
+    },
+    {
+      "name": "explanation-read-positive",
+      "action": {
+        "profile": "civic-lab/0.1",
+        "request": "req-008",
+        "aud": "governchain-lab",
+        "polity": "coop-a",
+        "action": "explanation.read",
+        "actorKind": "agent",
+        "resource": "reasons@9",
+        "issuedAt": 1800000000,
+        "expiresAt": 1800000120
+      },
+      "canonical": "{\"action\":\"explanation.read\",\"actorKind\":\"agent\",\"aud\":\"governchain-lab\",\"expiresAt\":1800000120,\"issuedAt\":1800000000,\"polity\":\"coop-a\",\"profile\":\"civic-lab/0.1\",\"request\":\"req-008\",\"resource\":\"reasons@9\"}",
+      "actionDigest": "Mfbi3BCLV_hsdO0AusEr6XvvtkNxkFqxyrYLSZ6R1n8"
+    }
+  ],
+  "note": "canonical = RFC 8785 JCS over the action; actionDigest = base64url (no padding) of SHA-256 over UTF-8(digestPrefix + canonical). The explanation.read shape is a proposal: INTEGRATION-PROFILE says define it separately, without subject or choice, and never widen it into a write."
+}

@@ -1,0 +1,35 @@
+# Packaging for the vendorable library. The HTTP service (server.py, wsgi.py)
+# and the CLI stay repository scripts; the wheel carries the ``keychain``
+# package only, with ``cryptography`` as its one dependency, so a relying
+# party such as IAC-Bus or GovernChain can install the verifier without
+# Flask or SQLite:
+#
+#   pip install "keychain-network @ git+https://github.com/lehelkovach/key-chain-network"
+#   python -c "from keychain.verify import verify_grant"
+#
+# The ``service`` extra adds what server.py needs; ``dev`` adds the test tools.
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "keychain-network"
+description = "Agent identity minting with a verifiable chain of trust, and the civic-lab/0.1 verifier"
+readme = "README.md"
+requires-python = ">=3.10"
+dynamic = ["version"]
+dependencies = ["cryptography>=41.0.0"]
+
+[project.optional-dependencies]
+service = ["flask>=2.0.0", "gunicorn>=20.0.0"]
+dev = ["pytest>=7.0.0", "jsonschema>=4.0.0", "requests>=2.25.0"]
+
+[project.urls]
+Repository = "https://github.com/lehelkovach/key-chain-network"
+
+[tool.setuptools]
+packages = ["keychain", "keychain.verify"]
+
+[tool.setuptools.dynamic]
+version = {file = "VERSION"}

@@ -18,13 +18,18 @@ certificate, so a relying party can stop at the first link it recognises.
 """
 
 import datetime
+import json
 import logging
 
 from . import capabilities as caps
-from . import certificates, identity, keys, tokens
+from . import certificates, identity, keys, revocation, tokens
+from . import civic_lab as cl
 from .canonical import from_epoch, to_iso8601, utcnow
+from .civic_adapters import HttpStatusReader, StoreIssuerRegistry, StoreStatusReader
 from .config import ISSUER_AUTO, ISSUER_PARENT, ISSUER_ROOT, KeyChainConfig
 from .errors import (
+    CivicDenialError,
+    ConfigurationError,
     ConflictError,
     CustodyError,
     NotFoundError,
@@ -146,6 +151,14 @@ class KeyChainService:
         if key_wrapper is None:
             key_wrapper = keys.key_wrapper_from_env()
         self.key_wrapper = key_wrapper
+        # civic-lab/0.1 HTTP adapter. KeyChain is not the source of truth for
+        # subject status: it is read from the lab tables unless an operator
+        # points KEYCHAIN_HUMANKEY_STATUS_URL at a HumanKey status service.
+        self.civic_issuers = StoreIssuerRegistry(self.store)
+        if self.config.humankey_status_url:
+            self.civic_status_reader = HttpStatusReader(self.config.humankey_status_url)
+        else:
+            self.civic_status_reader = StoreStatusReader(self.store)
 
     # -- trust roots ---------------------------------------------------------
 
@@ -1124,6 +1137,354 @@ class KeyChainService:
                 )
                 result.valid = False
         return result
+
+    # -- revocation snapshots (KC-3) -----------------------------------------
+
+    def revocation_snapshot(self, now=None):
+        """Sign the complete revocation state with the default trust root.
+
+        Returns ``{"snapshot": <compact JWS>, "issuedAt", "kid", "typ"}``. A
+        relying party verifies it with :func:`keychain.revocation.verify_snapshot`
+        against the JWKS it already pins and refuses it once it is older than
+        its freshness bound.
+        """
+        root = self._require_active_root(self.resolve_root())
+        issued_at = int(utcnow().timestamp()) if now is None else now
+        payload = revocation.build_snapshot(self.store, "root:%s" % root["name"], issued_at)
+        return {
+            "snapshot": revocation.sign_snapshot(payload, self._root_private_key(root)),
+            "issuedAt": payload["issuedAt"],
+            "count": payload["count"],
+            "kid": root["key_id"],
+            "typ": revocation.TYP_SNAPSHOT,
+        }
+
+    def verify_revocation_snapshot(self, token, now=None,
+                                   max_age_seconds=revocation.DEFAULT_MAX_AGE_SECONDS):
+        """Verify a snapshot against this instance's active roots."""
+        now = int(utcnow().timestamp()) if now is None else now
+        return revocation.verify_snapshot(
+            token, self._resolve_root_jwk, now, max_age_seconds=max_age_seconds
+        )
+
+    def _resolve_root_jwk(self, kid):
+        for jwk in self.jwks()["keys"]:
+            if jwk.get("kid") == kid:
+                return jwk
+        return None
+
+    # -- civic-lab/0.1 HTTP adapter -----------------------------------------
+
+    def civic_clock(self):
+        """The clock the civic routes read. Pinned only in a declared lab."""
+        if self.config.lab_clock and self.config.civic_clock_override is not None:
+            return cl.FixedClock(self.config.civic_clock_override)
+        return cl.SystemClock()
+
+    def civic_signing_descriptor(self):
+        """KeyChain's grant key as an issuer descriptor: the default trust root."""
+        root = self._require_active_root(self.resolve_root())
+        return cl.issuer_descriptor(
+            self.config.civic_issuer, cl.TYP_GRANT, keys.load_public_jwk(root["public_jwk"])
+        )
+
+    def civic_issuer_document(self):
+        """``{issuer, typ, kid, publicKeyJwk}`` for GovernChain to pin."""
+        return self.civic_signing_descriptor().to_dict()
+
+    def civic_context(self):
+        """Build the verifier context from configuration, the store and the root."""
+        if not self.config.civic_audience:
+            raise ConfigurationError(
+                "the civic-lab adapter is not configured: set KEYCHAIN_CIVIC_AUDIENCE to "
+                "the aud this instance serves (and KEYCHAIN_CIVIC_POLITIES to its polities)"
+            )
+        root = self._require_active_root(self.resolve_root())
+        root_public_key = keys.load_public_jwk(root["public_jwk"])
+        self.civic_issuers.pin(self.config.civic_issuer, cl.TYP_GRANT, root_public_key)
+        return cl.Context(
+            clock=self.civic_clock(),
+            issuers=self.civic_issuers,
+            status=self.civic_status_reader,
+            policy=None,
+            audience=self.config.civic_audience,
+            polities=self.config.civic_polities,
+            signer=cl.GrantSigner(self.config.civic_issuer, self._root_private_key(root)),
+            ledger=self.store,
+            grant_ttl_seconds=self.config.civic_grant_ttl_seconds,
+            max_status_age_seconds=self.config.civic_max_status_age_seconds,
+        )
+
+    def load_civic_issuers(self, path):
+        """Trust every descriptor in a JSON file (a list, or ``{"issuers": [...]}``).
+
+        Called at startup for ``KEYCHAIN_CIVIC_ISSUERS``. A malformed file or
+        descriptor is a :class:`ConfigurationError`: the instance refuses to
+        start rather than run with part of its trust. A descriptor whose key
+        was retired through the API is skipped with a warning, because the
+        retirement is the later, deliberate decision. Returns the rows added
+        or already present.
+        """
+        try:
+            with open(path, "r", encoding="utf-8") as handle:
+                document = json.load(handle)
+        except (OSError, ValueError) as exc:
+            raise ConfigurationError(
+                "KEYCHAIN_CIVIC_ISSUERS: cannot read %s: %s" % (path, exc)
+            ) from exc
+        if isinstance(document, dict) and set(document) == {"issuers"}:
+            document = document["issuers"]
+        if not isinstance(document, list):
+            raise ConfigurationError(
+                "KEYCHAIN_CIVIC_ISSUERS: %s must hold a JSON list of issuer descriptors "
+                "or {\"issuers\": [...]}" % path
+            )
+        rows = []
+        for index, descriptor in enumerate(document):
+            try:
+                rows.append(self.civic_issuers.add_descriptor(descriptor))
+            except ValidationError as exc:
+                raise ConfigurationError(
+                    "KEYCHAIN_CIVIC_ISSUERS: descriptor %d in %s: %s" % (index, path, exc.message)
+                ) from exc
+            except ConflictError as exc:
+                logger.warning(
+                    "KEYCHAIN_CIVIC_ISSUERS: descriptor %d in %s skipped: %s",
+                    index, path, exc.message,
+                )
+        return rows
+
+    def civic_add_issuer(self, descriptor, actor=None):
+        """Trust an external key; ``(row, created)``."""
+        before = len(self.civic_issuers.list())
+        row = self.civic_issuers.add_descriptor(descriptor)
+        created = len(self.civic_issuers.list()) > before
+        if created:
+            self.store.append_audit(
+                "civic.issuer", "trusted", actor=actor,
+                detail={"issuer": row["issuer"], "typ": row["typ"], "kid": row["kid"]},
+            )
+        return row, created
+
+    def civic_retire_issuer(self, kid, actor=None):
+        rows = self.civic_issuers.retire_key(kid)
+        self.store.append_audit(
+            "civic.issuer", "retired", actor=actor,
+            detail={"kid": kid, "entries": [[row["issuer"], row["typ"]] for row in rows]},
+        )
+        return rows
+
+    def civic_list_issuers(self):
+        return self.civic_issuers.list()
+
+    def _require_store_status(self):
+        if getattr(self.civic_status_reader, "source", None) != "store":
+            raise ConflictError(
+                "subject and mandate status are read from KEYCHAIN_HUMANKEY_STATUS_URL; "
+                "the lab status routes are disabled",
+                conflict_code="STATUS_SOURCE_REMOTE",
+            )
+
+    def civic_set_subject_status(self, polity, subject, payload, actor=None):
+        """Assert a subject's status for the lab; ``asOf`` defaults to now."""
+        self._require_store_status()
+        if not isinstance(payload, dict):
+            raise ValidationError("request body must be a JSON object")
+        allowed = {"credentialEpoch", "admissionEpoch", "eligibilitySlot", "revoked",
+                   "suspended", "asOf"}
+        unknown = set(payload) - allowed
+        if unknown:
+            raise ValidationError("unknown field(s): %s" % ", ".join(sorted(unknown)))
+        for key in ("credentialEpoch", "admissionEpoch", "eligibilitySlot"):
+            if key not in payload:
+                raise ValidationError("%s is required" % key)
+        for key in ("revoked", "suspended"):
+            if not isinstance(payload.get(key, False), bool):
+                raise ValidationError("%s must be a boolean" % key)
+        row = self.store.upsert_civic_subject_status(
+            polity, subject,
+            credential_epoch=payload["credentialEpoch"],
+            admission_epoch=payload["admissionEpoch"],
+            eligibility_slot=payload["eligibilitySlot"],
+            as_of=payload.get("asOf", self.civic_clock().now()),
+            revoked=payload.get("revoked", False),
+            suspended=payload.get("suspended", False),
+        )
+        self.store.append_audit(
+            "civic.status", "asserted", actor=actor,
+            detail={"polity": polity, "subject": subject, "asOf": row["as_of"]},
+        )
+        return self._subject_status_dict(row)
+
+    def civic_get_subject_status(self, polity, subject):
+        row = self.store.get_civic_subject_status(polity, subject)
+        if row is None:
+            raise NotFoundError("no status on record for %s/%s" % (polity, subject))
+        return self._subject_status_dict(row)
+
+    @staticmethod
+    def _subject_status_dict(row):
+        return {
+            "polity": row["polity"],
+            "subject": row["subject"],
+            "credentialEpoch": row["credential_epoch"],
+            "admissionEpoch": row["admission_epoch"],
+            "eligibilitySlot": row["eligibility_slot"],
+            "revoked": row["revoked"],
+            "suspended": row["suspended"],
+            "asOf": row["as_of"],
+        }
+
+    def civic_set_mandate_status(self, mandate_id, payload, actor=None):
+        self._require_store_status()
+        if not isinstance(payload, dict):
+            raise ValidationError("request body must be a JSON object")
+        unknown = set(payload) - {"revoked", "asOf"}
+        if unknown:
+            raise ValidationError("unknown field(s): %s" % ", ".join(sorted(unknown)))
+        if not isinstance(payload.get("revoked", False), bool):
+            raise ValidationError("revoked must be a boolean")
+        row = self.store.upsert_civic_mandate_status(
+            mandate_id, as_of=payload.get("asOf", self.civic_clock().now()),
+            revoked=payload.get("revoked", False),
+        )
+        self.store.append_audit(
+            "civic.mandate", "revoked" if row["revoked"] else "asserted", actor=actor,
+            detail={"mandateId": mandate_id, "asOf": row["as_of"]},
+        )
+        return {"mandateId": row["mandate_id"], "revoked": row["revoked"], "asOf": row["as_of"]}
+
+    @staticmethod
+    def _civic_body(payload, required, optional=()):
+        """Check the request envelope; anything off is INVALID_SCHEMA."""
+        if not isinstance(payload, dict):
+            raise CivicDenialError(cl.INVALID_SCHEMA, "request body must be a JSON object")
+        unknown = set(payload) - set(required) - set(optional)
+        if unknown:
+            raise CivicDenialError(
+                cl.INVALID_SCHEMA, "unknown field(s): %s" % ", ".join(sorted(unknown))
+            )
+        missing = [key for key in required if key not in payload]
+        if missing:
+            raise CivicDenialError(
+                cl.INVALID_SCHEMA, "missing field(s): %s" % ", ".join(missing)
+            )
+        for key, kind in required.items():
+            if not isinstance(payload[key], kind):
+                raise CivicDenialError(cl.INVALID_SCHEMA, "%s has the wrong type" % key)
+        return payload
+
+    @staticmethod
+    def _deny(denial):
+        raise CivicDenialError.from_denial(denial)
+
+    def civic_authorize(self, payload, actor=None):
+        """``{action, controllerReceipt, standing}`` -> a signed grant.
+
+        Runs ``verify_controller`` then ``authorize`` with the standing the
+        caller supplies (GovernChain holds the admission store), registers
+        the grant in the use ledger with a budget of one, and returns
+        ``{grant, grantId, expiresAt, actionDigest, receiptId}``.
+        """
+        payload = self._civic_body(
+            payload, {"action": dict, "controllerReceipt": str, "standing": dict}
+        )
+        ctx = self.civic_context()
+        controller = cl.verify_controller(payload["action"], payload["controllerReceipt"], ctx)
+        if isinstance(controller, cl.Denial):
+            self._audit_civic("civic.authorize", controller, payload["action"], actor)
+            self._deny(controller)
+        issued = cl.authorize(payload["action"], controller, payload["standing"], ctx)
+        if isinstance(issued, cl.Denial):
+            self._audit_civic("civic.authorize", issued, payload["action"], actor)
+            self._deny(issued)
+        self.store.append_audit(
+            "civic.authorize", "issued", actor=actor,
+            detail={"request": issued.payload["request"], "grantId": issued.grant_id},
+        )
+        return {
+            "grant": issued.jws,
+            "grantId": issued.grant_id,
+            "expiresAt": issued.expires_at,
+            "actionDigest": issued.payload["actionDigest"],
+            "receiptId": issued.payload["receiptId"],
+        }
+
+    def civic_consume(self, payload, actor=None):
+        """``{action, grant, outcome?}`` -> the recorded outcome, exactly once.
+
+        An identical replay returns the original outcome. ``outcome``, when
+        given, is the outcome the caller believes was recorded; one that
+        differs from the record is a conflicting replay (ALREADY_CAST) and a
+        claim about a request with no effect is INVALID_SCHEMA. Nothing is
+        written on a denial.
+        """
+        payload = self._civic_body(payload, {"action": dict, "grant": str}, optional=("outcome",))
+        ctx = self.civic_context()
+        try:
+            action = cl.parse_action(payload["action"])
+        except ValidationError as exc:
+            raise CivicDenialError(cl.INVALID_SCHEMA, str(exc))
+        if action["action"] != cl.ACTION_BALLOT_CAST:
+            raise CivicDenialError(cl.INVALID_SCHEMA, "grants cover %s only" % cl.ACTION_BALLOT_CAST)
+        claimed = payload.get("outcome")
+        if claimed is not None:
+            if not isinstance(claimed, dict):
+                raise CivicDenialError(cl.INVALID_SCHEMA, "outcome must be a JSON object")
+            existing = self.store.get_effect(action["request"])
+            if existing is None:
+                raise CivicDenialError(
+                    cl.INVALID_SCHEMA, "outcome supplied for a request with no recorded effect"
+                )
+            recorded = cl.Outcome(
+                existing["request"], existing["effect_id"], existing["action_digest"],
+                existing["accepted_at"],
+            ).to_dict()
+            if claimed != recorded:
+                self._deny(cl.Denial(
+                    cl.ALREADY_CAST,
+                    "request %r is recorded with a different outcome" % action["request"],
+                ))
+        status = ctx.status.subject_status(action["polity"], action["subject"])
+        result = cl.consume(action, payload["grant"], status, ctx)
+        if isinstance(result, cl.Denial):
+            self._audit_civic("civic.consume", result, action, actor)
+            self._deny(result)
+        return result.to_dict()
+
+    def civic_authorize_read(self, payload, actor=None):
+        """``{actor: {actorKind, agent}, mandate, resource}`` -> a granted read."""
+        payload = self._civic_body(payload, {"actor": dict, "mandate": str, "resource": str})
+        ctx = self.civic_context()
+        granted = cl.authorize_read(payload["actor"], payload["mandate"], payload["resource"], ctx)
+        if isinstance(granted, cl.Denial):
+            self.store.append_audit(
+                "civic.read", "denied", actor=actor,
+                detail={"reasonCode": granted.reason_code, "resource": payload["resource"]},
+            )
+            self._deny(granted)
+        self.store.append_audit(
+            "civic.read", "granted", actor=actor,
+            detail={"agent": granted.agent, "resource": granted.resource,
+                    "mandateId": granted.mandate_id},
+        )
+        return {
+            "granted": True,
+            "agent": granted.agent,
+            "principal": granted.principal,
+            "polity": granted.polity,
+            "resource": granted.resource,
+            "mandateId": granted.mandate_id,
+            "expiresAt": granted.expires_at,
+        }
+
+    def _audit_civic(self, event, denial, action, actor):
+        # Only the request id and the public code: no subject, choice or digest.
+        request = action.get("request") if isinstance(action, dict) else None
+        self.store.append_audit(
+            event, "denied", actor=actor,
+            detail={"request": request, "reasonCode": denial.reason_code},
+        )
 
     # -- introspection -------------------------------------------------------
 

@@ -12,3 +12,18 @@ The signing key in it is **RFC 8032 test key 1** (seed
 
 `tests/test_patronus.py` checks every record's canonical text, digest, signing
 bytes and signature against `keychain/patronus.py` (rung KC-2).
+
+`civic_lab_v0_1.json` is the shared civic-lab/0.1 action-digest fixture
+(sha256 of the file:
+`6d7a49a7103f0d7b8a9e3c4810cd825895eb2967306f8bb1efd3f90a18b87585`). The same
+file is consumed by GovernChain and HumanKey, so the digest definition in it
+must not change: `actionDigest = base64url(SHA-256("civic-lab/0.1/action\n" +
+JCS(action)))`, unpadded. `tests/test_civic_lab.py` reproduces every vector
+through `keychain/civic_lab.py`.
+
+## humankey_controller_receipt_example.json
+
+A ControllerReceipt produced by the TypeScript HumanKey package
+(`human-key-core`, `test/vectors/controller_receipt_example.json`) from a fixed
+test seed. `tests/test_humankey_vector.py` verifies it here unchanged, issues a
+Grant from it, and refuses a tampered copy. Keep the two files identical.
