@@ -180,6 +180,33 @@ CREATE INDEX IF NOT EXISTS idx_mint_audit_created ON mint_audit(created_at DESC)
 CREATE INDEX IF NOT EXISTS idx_mint_audit_agent ON mint_audit(agent_uuid);
 
 -- ---------------------------------------------------------------------------
+-- KC-3: use accounting and civic-lab effects (see docs/CIVIC-LAB-ADAPTER.md)
+-- ---------------------------------------------------------------------------
+
+-- One row per mandate or grant digest. A spend is a single conditional UPDATE
+-- (`... WHERE used + reserved < max_uses`) so concurrent spends cannot both win.
+CREATE TABLE IF NOT EXISTS mandate_uses (
+    mandate_digest TEXT PRIMARY KEY,
+    max_uses       INTEGER NOT NULL,
+    used           INTEGER NOT NULL DEFAULT 0,
+    reserved       INTEGER NOT NULL DEFAULT 0,
+    created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CHECK (used >= 0 AND reserved >= 0 AND used + reserved <= max_uses)
+);
+
+-- One effect per request, grant and (polity, motion revision, eligibility slot),
+-- inserted in the same transaction as the grant spend.
+CREATE TABLE IF NOT EXISTS civic_effects (
+    request       TEXT PRIMARY KEY,
+    grant_id      TEXT NOT NULL UNIQUE,
+    slot_key      TEXT NOT NULL UNIQUE,
+    action_digest TEXT NOT NULL,
+    effect_id     TEXT NOT NULL UNIQUE,
+    accepted_at   BIGINT NOT NULL
+);
+
+-- ---------------------------------------------------------------------------
 -- Convenience view: the identity facts IAC-Bus needs for routing and history
 -- ---------------------------------------------------------------------------
 

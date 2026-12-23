@@ -21,7 +21,7 @@ import threading
 import uuid
 
 from .canonical import to_iso8601, utcnow
-from .errors import ConflictError, NotFoundError
+from .errors import ConflictError, NotFoundError, ValidationError
 
 MEMORY_PATH = ":memory:"
 
@@ -160,9 +160,33 @@ CREATE TABLE IF NOT EXISTS mint_audit (
 
 CREATE INDEX IF NOT EXISTS idx_mint_audit_handle ON mint_audit(logical_handle);
 CREATE INDEX IF NOT EXISTS idx_mint_audit_created ON mint_audit(created_at);
+
+-- KC-3: use accounting. One row per mandate or grant digest; a spend is a
+-- single conditional UPDATE so two concurrent spends can never both win.
+CREATE TABLE IF NOT EXISTS mandate_uses (
+    mandate_digest TEXT PRIMARY KEY,
+    max_uses       INTEGER NOT NULL,
+    used           INTEGER NOT NULL DEFAULT 0,
+    reserved       INTEGER NOT NULL DEFAULT 0,
+    created_at     TEXT NOT NULL,
+    updated_at     TEXT NOT NULL,
+    CHECK (used >= 0 AND reserved >= 0 AND used + reserved <= max_uses)
+);
+
+-- KC-3: one effect per civic-lab request, grant and (polity, motion, slot).
+-- The three UNIQUE constraints are the consumer-side guarantee the profile
+-- asks for, taken in the same transaction as the grant spend.
+CREATE TABLE IF NOT EXISTS civic_effects (
+    request       TEXT PRIMARY KEY,
+    grant_id      TEXT NOT NULL UNIQUE,
+    slot_key      TEXT NOT NULL UNIQUE,
+    action_digest TEXT NOT NULL,
+    effect_id     TEXT NOT NULL UNIQUE,
+    accepted_at   INTEGER NOT NULL
+);
 """
 
-SCHEMA_VERSION = "1"
+SCHEMA_VERSION = "2"
 
 
 def _loads(value, fallback):
@@ -757,6 +781,7 @@ class KeyChainStore:
             ),
         )
 
+
     def list_audit(self, logical_handle=None, limit=100):
         if logical_handle:
             rows = self._query_all(
@@ -772,3 +797,131 @@ class KeyChainStore:
         for row in rows:
             row["detail"] = _loads(row["detail"], {})
         return rows
+
+    # -- use ledger (KC-3) --------------------------------------------------
+
+    def register_mandate(self, mandate_digest, max_uses=1):
+        """Create the use row for a mandate or grant digest if it is missing.
+
+        An existing row keeps its budget: registering is idempotent and never
+        widens what was recorded first.
+        """
+        if not isinstance(max_uses, int) or isinstance(max_uses, bool) or max_uses < 1:
+            raise ValidationError("max_uses must be a positive integer")
+        now = to_iso8601(utcnow())
+        self._execute(
+            "INSERT OR IGNORE INTO mandate_uses("
+            "mandate_digest, max_uses, used, reserved, created_at, updated_at"
+            ") VALUES(?, ?, 0, 0, ?, ?)",
+            (mandate_digest, max_uses, now, now),
+        )
+
+    def reserve_use(self, mandate_digest, max_uses=1):
+        """Atomically reserve one use; True on success, False when none remain.
+
+        The reservation is a single conditional ``UPDATE``: the row is only
+        changed when ``used + reserved < max_uses`` still holds at the moment
+        the statement runs, so N concurrent callers against one remaining use
+        get exactly one True. Follow with :meth:`commit_use` once the effect
+        is durable or :meth:`release_use` to give the use back.
+        """
+        with self._lock:
+            self.register_mandate(mandate_digest, max_uses)
+            cursor = self._execute(
+                "UPDATE mandate_uses SET reserved = reserved + 1, updated_at = ? "
+                "WHERE mandate_digest = ? AND used + reserved < max_uses",
+                (to_iso8601(utcnow()), mandate_digest),
+            )
+        return cursor.rowcount == 1
+
+    def commit_use(self, mandate_digest):
+        """Turn one reservation into a spent use."""
+        cursor = self._execute(
+            "UPDATE mandate_uses SET reserved = reserved - 1, used = used + 1, "
+            "updated_at = ? WHERE mandate_digest = ? AND reserved > 0",
+            (to_iso8601(utcnow()), mandate_digest),
+        )
+        if cursor.rowcount == 0:
+            raise ConflictError(
+                "no reservation to commit for %s" % mandate_digest,
+                conflict_code="NOT_RESERVED",
+            )
+
+    def release_use(self, mandate_digest):
+        """Give one reservation back without spending it."""
+        cursor = self._execute(
+            "UPDATE mandate_uses SET reserved = reserved - 1, updated_at = ? "
+            "WHERE mandate_digest = ? AND reserved > 0",
+            (to_iso8601(utcnow()), mandate_digest),
+        )
+        if cursor.rowcount == 0:
+            raise ConflictError(
+                "no reservation to release for %s" % mandate_digest,
+                conflict_code="NOT_RESERVED",
+            )
+
+    def remaining_uses(self, mandate_digest):
+        """Uses left (``max - used - reserved``), or ``None`` for an unknown digest."""
+        row = self._query_one(
+            "SELECT max_uses - used - reserved AS remaining FROM mandate_uses "
+            "WHERE mandate_digest = ?",
+            (mandate_digest,),
+        )
+        return int(row["remaining"]) if row else None
+
+    def get_effect(self, request):
+        return self._query_one("SELECT * FROM civic_effects WHERE request = ?", (request,))
+
+    def count_effects(self):
+        row = self._query_one("SELECT COUNT(*) AS total FROM civic_effects")
+        return int(row["total"]) if row else 0
+
+    def commit_effect(self, request, grant_id, slot_key, action_digest, effect_id,
+                      accepted_at):
+        """Spend the grant and record the effect in one transaction.
+
+        Raises :class:`ConflictError` with ``conflict_code`` ``GRANT_CONSUMED``,
+        ``REQUEST_CONSUMED`` or ``SLOT_CONSUMED`` and writes nothing when any of
+        the three uniqueness rules would be broken.
+        """
+        now = to_iso8601(utcnow())
+        with self._lock:
+            connection = self._connection
+            try:
+                connection.execute(
+                    "INSERT OR IGNORE INTO mandate_uses("
+                    "mandate_digest, max_uses, used, reserved, created_at, updated_at"
+                    ") VALUES(?, 1, 0, 0, ?, ?)",
+                    (grant_id, now, now),
+                )
+                spent = connection.execute(
+                    "UPDATE mandate_uses SET used = used + 1, updated_at = ? "
+                    "WHERE mandate_digest = ? AND used + reserved < max_uses",
+                    (now, grant_id),
+                )
+                if spent.rowcount != 1:
+                    raise ConflictError(
+                        "grant %s is already spent" % grant_id,
+                        conflict_code="GRANT_CONSUMED",
+                    )
+                connection.execute(
+                    "INSERT INTO civic_effects("
+                    "request, grant_id, slot_key, action_digest, effect_id, accepted_at"
+                    ") VALUES(?, ?, ?, ?, ?, ?)",
+                    (request, grant_id, slot_key, action_digest, effect_id, accepted_at),
+                )
+                connection.commit()
+            except sqlite3.IntegrityError as exc:
+                connection.rollback()
+                message = str(exc)
+                if "civic_effects.request" in message:
+                    code = "REQUEST_CONSUMED"
+                elif "civic_effects.slot_key" in message:
+                    code = "SLOT_CONSUMED"
+                else:
+                    code = "GRANT_CONSUMED"
+                raise ConflictError("effect conflicts: %s" % message, conflict_code=code) from exc
+            except Exception:
+                connection.rollback()
+                raise
+        return self.get_effect(request)

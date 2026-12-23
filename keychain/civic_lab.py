@@ -1051,32 +1051,45 @@ def consume(action, grant, status, ctx):
     intent, _payload, denial = _verify_grant_core(action, grant, status, ctx)
     if denial is not None:
         return denial
-    existing = ctx.ledger.get_effect(intent.request)
+    existing = _existing_outcome(intent, ctx)
     if existing is not None:
-        if (
-            existing["grant_id"] == intent.grant_id
-            and existing["action_digest"] == intent.action_digest
-            and existing["slot_key"] == intent.slot_key
-        ):
-            return Outcome(
-                existing["request"], existing["effect_id"], existing["action_digest"],
-                existing["accepted_at"],
-            )
-        return Denial(BINDING_MISMATCH, "request %r was consumed with different contents" % intent.request)
-    now = ctx.now()
-    effect_id = str(uuid.uuid4())
+        return existing
     try:
         effect = ctx.ledger.commit_effect(
             intent.request, intent.grant_id, intent.slot_key, intent.action_digest,
-            effect_id, now,
+            str(uuid.uuid4()), ctx.now(),
         )
     except ConflictError as exc:
-        if exc.conflict_code == "REQUEST_CONSUMED":
-            # Lost a race on the same request: hand back whatever won.
-            return consume(action, grant, status, ctx)
+        # Lost a race, or a replay arrived after the first read: if this very
+        # request has been recorded with identical contents, that is the
+        # original outcome; anything else is a second effect and is refused.
+        existing = _existing_outcome(intent, ctx)
+        if existing is not None:
+            return existing
         return Denial(ALREADY_CAST, exc.message)
     return Outcome(effect["request"], effect["effect_id"], effect["action_digest"],
                    effect["accepted_at"])
+
+
+def _existing_outcome(intent, ctx):
+    """The recorded outcome for ``intent.request``: ``None`` when there is none,
+    the original :class:`Outcome` when the contents match, otherwise a
+    BINDING_MISMATCH denial (a consumed request with different contents)."""
+    existing = ctx.ledger.get_effect(intent.request)
+    if existing is None:
+        return None
+    if (
+        existing["grant_id"] == intent.grant_id
+        and existing["action_digest"] == intent.action_digest
+        and existing["slot_key"] == intent.slot_key
+    ):
+        return Outcome(
+            existing["request"], existing["effect_id"], existing["action_digest"],
+            existing["accepted_at"],
+        )
+    return Denial(
+        BINDING_MISMATCH, "request %r was consumed with different contents" % intent.request
+    )
 
 
 def authorize_read(actor, mandate, resource, ctx):

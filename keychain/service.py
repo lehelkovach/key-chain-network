@@ -21,7 +21,7 @@ import datetime
 import logging
 
 from . import capabilities as caps
-from . import certificates, identity, keys, tokens
+from . import certificates, identity, keys, revocation, tokens
 from .canonical import from_epoch, to_iso8601, utcnow
 from .config import ISSUER_AUTO, ISSUER_PARENT, ISSUER_ROOT, KeyChainConfig
 from .errors import (
@@ -1124,6 +1124,41 @@ class KeyChainService:
                 )
                 result.valid = False
         return result
+
+    # -- revocation snapshots (KC-3) -----------------------------------------
+
+    def revocation_snapshot(self, now=None):
+        """Sign the complete revocation state with the default trust root.
+
+        Returns ``{"snapshot": <compact JWS>, "issuedAt", "kid", "typ"}``. A
+        relying party verifies it with :func:`keychain.revocation.verify_snapshot`
+        against the JWKS it already pins and refuses it once it is older than
+        its freshness bound.
+        """
+        root = self._require_active_root(self.resolve_root())
+        issued_at = int(utcnow().timestamp()) if now is None else now
+        payload = revocation.build_snapshot(self.store, "root:%s" % root["name"], issued_at)
+        return {
+            "snapshot": revocation.sign_snapshot(payload, self._root_private_key(root)),
+            "issuedAt": payload["issuedAt"],
+            "count": payload["count"],
+            "kid": root["key_id"],
+            "typ": revocation.TYP_SNAPSHOT,
+        }
+
+    def verify_revocation_snapshot(self, token, now=None,
+                                   max_age_seconds=revocation.DEFAULT_MAX_AGE_SECONDS):
+        """Verify a snapshot against this instance's active roots."""
+        now = int(utcnow().timestamp()) if now is None else now
+        return revocation.verify_snapshot(
+            token, self._resolve_root_jwk, now, max_age_seconds=max_age_seconds
+        )
+
+    def _resolve_root_jwk(self, kid):
+        for jwk in self.jwks()["keys"]:
+            if jwk.get("kid") == kid:
+                return jwk
+        return None
 
     # -- introspection -------------------------------------------------------
 

@@ -326,6 +326,18 @@ def create_app(service=None, config=None):
             }
         )
 
+    @app.get("/revocations/snapshot")
+    def revocation_snapshot():
+        """The complete revocation state, signed by the default trust root.
+
+        Behind the operator token like ``/revocations``: the snapshot names
+        every revoked agent, which this deployment does not publish. A relying
+        party that needs it unauthenticated can proxy it; the signature means
+        the proxy cannot alter it, and the ``issuedAt`` freshness bound means
+        it cannot serve a stale one for long.
+        """
+        return jsonify(current_service().revocation_snapshot())
+
     @app.get("/audit")
     def audit():
         return jsonify(
