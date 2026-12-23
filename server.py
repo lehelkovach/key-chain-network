@@ -21,6 +21,7 @@ from flask import Flask, g, jsonify, request
 
 from keychain.config import KeyChainConfig
 from keychain.errors import (
+    CivicDenialError,
     ConfigurationError,
     KeyChainError,
     UnauthorizedError,
@@ -32,7 +33,12 @@ from keychain.store import KeyChainStore
 from version import VERSION
 
 OPEN_PATHS = frozenset(
-    {"/health", "/.well-known/keychain/jwks.json", "/.well-known/keychain/roots.json"}
+    {
+        "/health",
+        "/.well-known/keychain/jwks.json",
+        "/.well-known/keychain/roots.json",
+        "/.well-known/civic-lab/issuer.json",
+    }
 )
 
 
@@ -65,11 +71,23 @@ def create_app(service=None, config=None):
             "outside local development."
         )
 
+    if config.lab_clock and config.civic_clock_override is not None:
+        logger.warning(
+            "LAB CLOCK PINNED: KEYCHAIN_LAB_CLOCK is set and the civic-lab routes read "
+            "the clock as %d instead of the system time. Never run this way outside "
+            "a fixture.", config.civic_clock_override,
+        )
+
     app = Flask(__name__)
     app.config["KEYCHAIN_CONFIG"] = config
     if service is None:
         service = KeyChainService(store=KeyChainStore(config.db_path), config=config)
     service.ensure_root()
+    if config.civic_issuers_path:
+        loaded = service.load_civic_issuers(config.civic_issuers_path)
+        logger.info(
+            "trusting %d civic-lab issuer key(s) from %s", len(loaded), config.civic_issuers_path
+        )
     app.config["KEYCHAIN_SERVICE"] = service
 
     def current_service():
@@ -97,7 +115,10 @@ def create_app(service=None, config=None):
 
     @app.errorhandler(KeyChainError)
     def _handle_keychain_error(error):
-        if error.status >= 500:
+        if isinstance(error, CivicDenialError):
+            # The diagnostic is the operator's record of which check failed.
+            logger.warning("civic-lab denial %s: %s", error.reason_code, error.diagnostic)
+        elif error.status >= 500:
             logger.exception("keychain error: %s", error.message)
         return jsonify(error.to_dict()), error.status
 
@@ -407,12 +428,70 @@ def create_app(service=None, config=None):
         )
         return jsonify(result.to_dict()), 200 if result.valid else 403
 
+    # -- civic-lab/0.1 adapter (docs/CIVIC-LAB-ADAPTER.md) --------------------
+    #
+    # Every route but the issuer document is behind the operator token: the
+    # callers are GovernChain and the lab operator, and per-caller
+    # authorization (review finding F5, second half) is still open. The
+    # issuer document is public so GovernChain can pin the grant key offline.
+
+    @app.get("/.well-known/civic-lab/issuer.json")
+    def civic_issuer_document():
+        """``{issuer, typ, kid, publicKeyJwk}``: KeyChain's grant key, unauthenticated."""
+        return jsonify(current_service().civic_issuer_document())
+
+    @app.post("/civic/authorize")
+    def civic_authorize():
+        """``{action, controllerReceipt, standing}`` -> ``{grant, grantId, expiresAt}``."""
+        return jsonify(current_service().civic_authorize(body(), actor=actor()))
+
+    @app.post("/civic/consume")
+    def civic_consume():
+        """``{action, grant, outcome?}`` -> the one recorded outcome."""
+        return jsonify(current_service().civic_consume(body(), actor=actor()))
+
+    @app.post("/civic/authorize-read")
+    def civic_authorize_read():
+        """``{actor, mandate, resource}`` -> a granted explanation.read."""
+        return jsonify(current_service().civic_authorize_read(body(), actor=actor()))
+
+    @app.get("/civic/issuers")
+    def civic_list_issuers():
+        return jsonify({"issuers": current_service().civic_list_issuers()})
+
+    @app.post("/civic/issuers")
+    def civic_add_issuer():
+        """Trust an issuer descriptor; 201 when new, 200 when already trusted."""
+        row, created = current_service().civic_add_issuer(body(), actor=actor())
+        return jsonify(row), 201 if created else 200
+
+    @app.delete("/civic/issuers/<kid>")
+    def civic_retire_issuer(kid):
+        rows = current_service().civic_retire_issuer(kid, actor=actor())
+        return jsonify({"kid": kid, "retired": rows})
+
+    @app.put("/civic/status/<polity>/<subject>")
+    def civic_set_subject_status(polity, subject):
+        return jsonify(
+            current_service().civic_set_subject_status(polity, subject, body(), actor=actor())
+        )
+
+    @app.get("/civic/status/<polity>/<subject>")
+    def civic_get_subject_status(polity, subject):
+        return jsonify(current_service().civic_get_subject_status(polity, subject))
+
+    @app.put("/civic/mandates/<mandate_id>/status")
+    def civic_set_mandate_status(mandate_id):
+        return jsonify(
+            current_service().civic_set_mandate_status(mandate_id, body(), actor=actor())
+        )
+
     return app
 
 
 def main():
-    config = KeyChainConfig.from_env()
     try:
+        config = KeyChainConfig.from_env()
         app = create_app(config=config)
     except ConfigurationError as exc:
         print("keychain: refusing to start: %s" % exc.message, file=sys.stderr)

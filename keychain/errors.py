@@ -83,3 +83,36 @@ class CustodyError(KeyChainError):
 class ConfigurationError(KeyChainError):
     status = 500
     code = "misconfigured"
+
+
+class CivicDenialError(KeyChainError):
+    """A civic-lab/0.1 denial crossing the HTTP boundary.
+
+    ``reason_code`` is one of the profile's public codes. The status follows
+    the adapter contract: ``INVALID_SCHEMA`` 400, ``STATUS_UNKNOWN`` 503 (no
+    evidence, so try again later), ``ALREADY_CAST`` 409 (a conflicting
+    replay), every other denial 403. The diagnostic is returned because every
+    caller of these routes currently holds the operator token; it must be
+    dropped from the response once per-caller authorization lands.
+    """
+
+    code = "civic_denied"
+    STATUS_BY_REASON = {"INVALID_SCHEMA": 400, "STATUS_UNKNOWN": 503, "ALREADY_CAST": 409}
+
+    def __init__(self, reason_code, diagnostic):
+        super().__init__(diagnostic)
+        self.reason_code = reason_code
+        self.diagnostic = diagnostic
+        self.status = self.STATUS_BY_REASON.get(reason_code, 403)
+
+    @classmethod
+    def from_denial(cls, denial):
+        return cls(denial.reason_code, denial.diagnostic)
+
+    def to_dict(self):
+        return {
+            "error": self.diagnostic,
+            "code": self.code,
+            "reasonCode": self.reason_code,
+            "diagnostic": self.diagnostic,
+        }

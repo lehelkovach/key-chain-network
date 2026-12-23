@@ -18,6 +18,10 @@ DEFAULT_MAX_TOKEN_TTL_SECONDS = 7 * 24 * 3600
 DEFAULT_AGENT_CERT_TTL_SECONDS = 90 * 24 * 3600
 DEFAULT_ROOT_CERT_TTL_SECONDS = 5 * 365 * 24 * 3600
 
+DEFAULT_CIVIC_ISSUER = "keychain"
+DEFAULT_CIVIC_GRANT_TTL_SECONDS = 60
+DEFAULT_CIVIC_MAX_STATUS_AGE_SECONDS = 60
+
 ISSUER_AUTO = "auto"
 ISSUER_ROOT = "root"
 ISSUER_PARENT = "parent"
@@ -67,6 +71,15 @@ class KeyChainConfig:
         issuer_mode=ISSUER_AUTO,
         log_level="INFO",
         allow_anonymous=False,
+        civic_audience=None,
+        civic_polities=(),
+        civic_issuer=DEFAULT_CIVIC_ISSUER,
+        civic_issuers_path="",
+        humankey_status_url="",
+        civic_grant_ttl_seconds=DEFAULT_CIVIC_GRANT_TTL_SECONDS,
+        civic_max_status_age_seconds=DEFAULT_CIVIC_MAX_STATUS_AGE_SECONDS,
+        lab_clock=False,
+        civic_clock_override=None,
     ):
         if uuid_mode not in identity.UUID_MODES:
             raise ConfigurationError(
@@ -90,6 +103,32 @@ class KeyChainConfig:
         self.issuer_mode = issuer_mode
         self.log_level = log_level
         self.allow_anonymous = bool(allow_anonymous)
+        # civic-lab/0.1 HTTP adapter (docs/CIVIC-LAB-ADAPTER.md).
+        self.civic_audience = civic_audience or None
+        self.civic_polities = tuple(civic_polities or ())
+        self.civic_issuer = civic_issuer or DEFAULT_CIVIC_ISSUER
+        self.civic_issuers_path = civic_issuers_path or ""
+        self.humankey_status_url = humankey_status_url or ""
+        self.civic_grant_ttl_seconds = civic_grant_ttl_seconds
+        self.civic_max_status_age_seconds = civic_max_status_age_seconds
+        self.lab_clock = bool(lab_clock)
+        if civic_clock_override is not None and (
+            isinstance(civic_clock_override, bool) or not isinstance(civic_clock_override, int)
+            or civic_clock_override < 0
+        ):
+            raise ConfigurationError(
+                "KEYCHAIN_CIVIC_CLOCK_OVERRIDE must be a non-negative integer of Unix seconds"
+            )
+        if civic_clock_override is not None and not self.lab_clock:
+            # A pinned clock makes every expiry check answer whatever the
+            # operator wants; it exists for the fixture and is refused unless
+            # the deployment says in writing that it is a lab.
+            raise ConfigurationError(
+                "KEYCHAIN_CIVIC_CLOCK_OVERRIDE is set but KEYCHAIN_LAB_CLOCK is not. A "
+                "pinned civic clock is only honoured when KEYCHAIN_LAB_CLOCK=1 marks "
+                "this instance as a lab; unset the override to run on real time."
+            )
+        self.civic_clock_override = civic_clock_override
 
     @classmethod
     def from_env(cls, env=None):
@@ -122,6 +161,25 @@ class KeyChainConfig:
             or ISSUER_AUTO,
             log_level=env.get("KEYCHAIN_LOG_LEVEL", "INFO").upper(),
             allow_anonymous=_bool(env, "KEYCHAIN_ALLOW_ANONYMOUS", False),
+            civic_audience=(env.get("KEYCHAIN_CIVIC_AUDIENCE") or "").strip() or None,
+            civic_polities=tuple(
+                entry.strip()
+                for entry in (env.get("KEYCHAIN_CIVIC_POLITIES") or "").split(",")
+                if entry.strip()
+            ),
+            civic_issuer=(env.get("KEYCHAIN_CIVIC_ISSUER") or "").strip()
+            or DEFAULT_CIVIC_ISSUER,
+            civic_issuers_path=(env.get("KEYCHAIN_CIVIC_ISSUERS") or "").strip(),
+            humankey_status_url=(env.get("KEYCHAIN_HUMANKEY_STATUS_URL") or "").strip(),
+            civic_grant_ttl_seconds=_int(
+                env, "KEYCHAIN_CIVIC_GRANT_TTL_SECONDS", DEFAULT_CIVIC_GRANT_TTL_SECONDS
+            ),
+            civic_max_status_age_seconds=_int(
+                env, "KEYCHAIN_CIVIC_MAX_STATUS_AGE_SECONDS",
+                DEFAULT_CIVIC_MAX_STATUS_AGE_SECONDS,
+            ),
+            lab_clock=_bool(env, "KEYCHAIN_LAB_CLOCK", False),
+            civic_clock_override=_optional_int(env, "KEYCHAIN_CIVIC_CLOCK_OVERRIDE"),
         )
 
     def to_dict(self):
@@ -139,4 +197,13 @@ class KeyChainConfig:
             "issuer_mode": self.issuer_mode,
             "auth_required": bool(self.api_token),
             "anonymous_allowed": self.allow_anonymous,
+            "civic_audience": self.civic_audience,
+            "civic_polities": list(self.civic_polities),
+            "civic_issuer": self.civic_issuer,
+            "civic_status_source": "http" if self.humankey_status_url else "store",
+            "humankey_status_url": self.humankey_status_url or None,
+            "civic_grant_ttl_seconds": self.civic_grant_ttl_seconds,
+            "civic_max_status_age_seconds": self.civic_max_status_age_seconds,
+            "lab_clock": self.lab_clock,
+            "civic_clock_override": self.civic_clock_override,
         }
