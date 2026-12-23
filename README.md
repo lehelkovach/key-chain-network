@@ -159,7 +159,7 @@ parent-signed delegation and server-side token issuance.
 
 ## HTTP API
 
-Everything except `/health` and the two `.well-known` documents requires
+Everything except `/health` and the three `.well-known` documents requires
 `Authorization: Bearer $KEYCHAIN_API_TOKEN`.
 
 | Method | Path | Purpose |
@@ -184,9 +184,18 @@ Everything except `/health` and the two `.well-known` documents requires
 | `GET` | `/revocations` | Revocation list, filterable by `since` |
 | `GET` | `/revocations/snapshot` | The complete revocation state as a root-signed JWS; verifiers refuse it after 60 s |
 | `GET` | `/audit` | Mint and revocation audit trail |
+| `POST` | `/civic/authorize` | civic-lab/0.1: ControllerReceipt + Standing → signed Grant (`{reasonCode, diagnostic}` on denial) |
+| `POST` | `/civic/consume` | civic-lab/0.1: record one effect per grant; identical replays return the original outcome, a conflicting one is `409 ALREADY_CAST` |
+| `POST` | `/civic/authorize-read` | civic-lab/0.1: `explanation.read` under a ReadMandate |
+| `GET` | `/.well-known/civic-lab/issuer.json` | The Grant issuer descriptor `{issuer, typ, kid, publicKeyJwk}` for GovernChain to pin; unauthenticated |
+| `GET` `POST` | `/civic/issuers` | List or trust a HumanKey issuer descriptor (kid must be the key's RFC 7638 thumbprint) |
+| `DELETE` | `/civic/issuers/<kid>` | Retire a HumanKey key; its next receipt is `REVOKED` |
+| `PUT` `GET` | `/civic/status/<polity>/<subject>` | Lab status store: assert a subject's epochs and slot |
+| `PUT` | `/civic/mandates/<id>/status` | Lab status store: revoke or refresh a read mandate |
 
 Request and response shapes are specified in [`schemas/`](schemas/) and covered
-by tests that validate real service output.
+by tests that validate real service output. The civic-lab routes are specified
+in [`docs/CIVIC-LAB-ADAPTER.md`](docs/CIVIC-LAB-ADAPTER.md#http-surface).
 
 ## CLI
 
@@ -228,6 +237,12 @@ See [`.env.example`](.env.example) for the annotated list. The ones that matter:
 | `KEYCHAIN_UUID_MODE` | `random` | `derived` makes `agent_uuid` reproducible across replicas |
 | `KEYCHAIN_ISSUER_MODE` | `auto` | `auto`, `root`, or `parent` |
 | `KEYCHAIN_DEFAULT_AUDIENCE` | `iac-bus` | Default token audience |
+| `KEYCHAIN_CIVIC_AUDIENCE` | *(none)* | The `aud` the civic-lab routes accept; unset disables them |
+| `KEYCHAIN_CIVIC_POLITIES` | *(any)* | Comma-separated polities served by the civic-lab routes |
+| `KEYCHAIN_CIVIC_ISSUER` | `keychain` | Issuer name in grants and the civic-lab issuer document |
+| `KEYCHAIN_CIVIC_ISSUERS` | *(none)* | JSON file of HumanKey issuer descriptors trusted at startup |
+| `KEYCHAIN_HUMANKEY_STATUS_URL` | *(none)* | Read subject and mandate status from HumanKey instead of the lab tables |
+| `KEYCHAIN_LAB_CLOCK`, `KEYCHAIN_CIVIC_CLOCK_OVERRIDE` | `0`, *(none)* | Lab only: pin the civic-lab clock to the vectors; the override alone refuses to start |
 
 ## Security model
 
@@ -248,12 +263,18 @@ See [`.env.example`](.env.example) for the annotated list. The ones that matter:
   working credentials.
 - **Signatures cover canonical JSON** with floats rejected rather than rounded,
   so the bytes that were signed are always reproducible.
-- **HTTP auth fails closed.** Every route except `/health` and the two
+- **HTTP auth fails closed.** Every route except `/health` and the three
   `.well-known` documents needs the operator bearer token, compared with
   `hmac.compare_digest`. An empty `KEYCHAIN_API_TOKEN` is a startup error, not
   open access; `KEYCHAIN_ALLOW_ANONYMOUS=1` is the explicit, logged opt-out for
   local development. The token is still one shared operator secret, not
-  per-caller authorization (review finding F5, second half, remains open).
+  per-caller authorization (review finding F5, second half, remains open):
+  the civic-lab routes GovernChain calls sit behind the same token, and
+  [`docs/CIVIC-LAB-ADAPTER.md`](docs/CIVIC-LAB-ADAPTER.md#why-these-routes-sit-behind-the-operator-token)
+  says why and what is missing.
+- **Lab knobs are refused outside a declared lab.** `KEYCHAIN_CIVIC_CLOCK_OVERRIDE`
+  pins only the civic-lab clock, only with `KEYCHAIN_LAB_CLOCK=1`, and is
+  announced in the log at every start.
 
 ## Development
 
@@ -261,11 +282,20 @@ See [`.env.example`](.env.example) for the annotated list. The ones that matter:
 ./venv/bin/pytest -q                              # full suite
 ./venv/bin/pytest tests/test_acp_v2_compat.py -q  # ACP v2 conformance only
 KEYCHAIN_URL=... KEYCHAIN_API_TOKEN=... bash scripts/keychain_smoke.sh
+KEYCHAIN_URL=... KEYCHAIN_API_TOKEN=... bash scripts/civic_lab_smoke.sh   # needs a lab-clock instance
 ```
 
 Tests run against an in-memory store with a fixed key wrapper, so they need no
 environment and touch no files. CI runs the suite on Python 3.10 and 3.12, plus
 the live smoke and a CLI bootstrap that verifies a token offline.
+
+A relying party installs just the library, with `cryptography` as its only
+dependency, and imports the verifier from one place:
+
+```bash
+pip install "keychain-network @ git+https://github.com/lehelkovach/key-chain-network"
+python -c "from keychain.verify import verify_grant, verify_record, verify_revocation_snapshot"
+```
 
 Layout:
 
@@ -279,6 +309,8 @@ keychain/jws.py            typed compact JWS with canonical payloads
 keychain/patronus.py       Patronus records (shared contracts format)
 keychain/civic_lab.py      civic-lab/0.1 verifier (receipts, grants, read mandates)
 keychain/revocation.py     signed revocation snapshots and freshness
+keychain/verify/           the vendorable verifier entry points (cryptography only)
+keychain/civic_adapters.py SQLite issuer registry, lab status store, HTTP status reader
 keychain/store.py          SQLite persistence and the use ledger
 keychain/service.py        the minting authority
 server.py                  Flask HTTP surface

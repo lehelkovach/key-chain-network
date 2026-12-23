@@ -48,8 +48,14 @@ own, and the bus can adopt it in stages without ever depending on it.
 
 ## M2 — Relying party ergonomics
 
-- [ ] `keychain-verify`: a dependency-light verifier package a relying party can
-      vendor, with no storage or service code.
+- [x] A dependency-light verifier a relying party can vendor, with no storage or
+      service code: `keychain.verify` (`verify_grant`, `verify_record`,
+      `verify_revocation_snapshot`, `load_issuer_descriptor`) packaged by
+      `pyproject.toml` with `cryptography` as the only dependency;
+      `pip install "keychain-network @ git+https://github.com/lehelkovach/key-chain-network"`.
+      Proven by `tests/test_package_isolation.py::TestVerifyPackage` with Flask
+      and SQLite blocked. Not done: publishing to a package index under the
+      `keychain-verify` name.
 - [ ] Reference IAC-Bus patch implementing stages 2 and 3 of
       [the integration guide](docs/IAC_BUS_INTEGRATION.md), behind a flag.
 - [ ] Language ports of the verifier, starting with TypeScript, so non-Python
@@ -87,6 +93,9 @@ are in [docs/patronus/LADDER.md](docs/patronus/LADDER.md).
 - [x] KC-2 Patronus record profile: `keychain/patronus.py`
 - [x] KC-3 atomic reserve and spend; revocation freshness: `keychain/store.py` ledger, `keychain/revocation.py`, `GET /revocations/snapshot`
 - [x] civic-lab/0.1 offline verifier: `keychain/civic_lab.py`, [docs/CIVIC-LAB-ADAPTER.md](docs/CIVIC-LAB-ADAPTER.md)
+- [x] civic-lab/0.1 over HTTP: `/civic/authorize`, `/civic/consume`, `/civic/authorize-read`,
+      `/.well-known/civic-lab/issuer.json`, persisted issuer registry and lab status store,
+      `scripts/civic_lab_smoke.sh`. Open: per-caller authorization for GovernChain
 - [ ] KC-4 comparison with Biscuit
 
 ## Non-goals
