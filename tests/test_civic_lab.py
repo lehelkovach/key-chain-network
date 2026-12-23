@@ -643,3 +643,75 @@ class TestJws:
     def test_a_float_payload_cannot_be_signed(self):
         with pytest.raises(ValidationError):
             jws.sign_compact(keys.generate_private_key(), "t", {"a": 1.5})
+
+
+class TestIssuerDescriptors:
+    """``{issuer, typ, kid, publicKeyJwk}``: the out-of-band record a party
+    publishes so another can pin its key."""
+
+    def descriptor(self, lab, **overrides):
+        record = cl.issuer_descriptor(
+            HUMANKEY, cl.TYP_CONTROLLER_RECEIPT, lab.humankey_key.public_key()
+        ).to_dict()
+        record.update(overrides)
+        return record
+
+    def test_a_descriptor_round_trips_and_pins_the_thumbprint(self, lab):
+        record = self.descriptor(lab)
+        assert set(record) == {"issuer", "typ", "kid", "publicKeyJwk"}
+        assert set(record["publicKeyJwk"]) == {"kty", "crv", "x"}
+        loaded = cl.load_issuer_descriptor(record)
+        assert loaded.kid == record["kid"] == jws.key_id_of(lab.humankey_key.public_key())
+        assert loaded.to_dict() == record
+        assert cl.load_issuer_descriptor(json.dumps(record)).kid == record["kid"]
+
+    def test_a_kid_that_is_not_the_thumbprint_is_refused(self, lab):
+        other = jws.key_id_of(keys.generate_private_key().public_key())
+        with pytest.raises(ValidationError, match="RFC 7638"):
+            cl.load_issuer_descriptor(self.descriptor(lab, kid=other))
+
+    @pytest.mark.parametrize(
+        "mutation",
+        [
+            {"typ": "keychain/RevocationSnapshot+jws"},
+            {"typ": "civic-lab/Grant"},
+            {"issuer": ""},
+            {"extra": 1},
+            {"publicKeyJwk": {"kty": "OKP", "crv": "Ed25519", "x": "AAAA"}},
+            {"publicKeyJwk": {"kty": "OKP", "crv": "X25519", "x": "AAAA"}},
+        ],
+    )
+    def test_malformed_descriptors_are_refused(self, lab, mutation):
+        with pytest.raises(ValidationError):
+            cl.load_issuer_descriptor(self.descriptor(lab, **mutation))
+
+    def test_a_jwk_with_a_kid_member_is_refused(self, lab):
+        """The descriptor carries kid at the top; the JWK is the bare key."""
+        record = self.descriptor(lab)
+        record["publicKeyJwk"]["kid"] = record["kid"]
+        with pytest.raises(ValidationError, match="unknown field"):
+            cl.load_issuer_descriptor(record)
+
+    def test_a_missing_descriptor_field_is_refused(self, lab):
+        record = self.descriptor(lab)
+        del record["kid"]
+        with pytest.raises(ValidationError, match="missing"):
+            cl.load_issuer_descriptor(record)
+
+    def test_a_registry_built_from_a_descriptor_verifies_the_receipt(self, lab):
+        registry = cl.TrustedIssuerRegistry()
+        kid = registry.add_descriptor(self.descriptor(lab))
+        lab.ctx.issuers = registry
+        verified = cl.verify_controller(ballot(), lab.receipt(), lab.ctx)
+        assert isinstance(verified, cl.VerifiedController)
+        assert kid == jws.key_id_of(lab.humankey_key.public_key())
+
+    def test_a_descriptor_for_another_type_does_not_cover_receipts(self, lab):
+        registry = cl.TrustedIssuerRegistry()
+        registry.add_descriptor(self.descriptor(lab, typ=cl.TYP_READ_MANDATE))
+        lab.ctx.issuers = registry
+        denied(cl.verify_controller(ballot(), lab.receipt(), lab.ctx), cl.INVALID_SCHEMA)
+
+    def test_issuer_descriptor_refuses_an_unknown_type(self, lab):
+        with pytest.raises(ValidationError):
+            cl.issuer_descriptor(HUMANKEY, "nope", lab.humankey_key.public_key())

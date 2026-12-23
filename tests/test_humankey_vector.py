@@ -85,3 +85,17 @@ def test_humankey_receipt_with_altered_signature_is_refused():
     denial = cl.verify_controller(action, jws[:-4] + tail, ctx)
     assert isinstance(denial, cl.Denial)
     assert denial.reason_code == cl.INVALID_SCHEMA
+
+
+def test_the_vector_issuer_descriptor_loads_and_verifies_the_receipt():
+    """The ``issuerDescriptor`` member is exactly what an operator feeds
+    ``KEYCHAIN_CIVIC_ISSUERS`` or ``POST /civic/issuers``."""
+    vector = _load()
+    descriptor = cl.load_issuer_descriptor(vector["issuerDescriptor"])
+    assert descriptor.kid == vector["kid"]
+    assert descriptor.to_dict() == vector["issuerDescriptor"]
+    action, policy, ctx = _lab(vector)
+    ctx.issuers = cl.TrustedIssuerRegistry()
+    ctx.issuers.add_descriptor(descriptor)
+    verified = cl.verify_controller(action, vector["jws"], ctx)
+    assert isinstance(verified, cl.VerifiedController), verified

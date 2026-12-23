@@ -32,6 +32,7 @@ import threading
 import time
 import uuid
 
+from . import keys
 from .canonical import b64u_encode
 from .errors import ConflictError, SignatureError, ValidationError
 from .jws import decode_compact, key_id_of, sign_compact, verify_compact
@@ -353,6 +354,81 @@ class SystemClock:
         return int(time.time())
 
 
+#: Members of an issuer descriptor, the out-of-band record one party publishes
+#: so another can pin its key: ``{issuer, typ, kid, publicKeyJwk}``.
+_DESCRIPTOR_KEYS = frozenset({"issuer", "typ", "kid", "publicKeyJwk"})
+_DESCRIPTOR_JWK_KEYS = frozenset({"kty", "crv", "x"})
+TYPS = (TYP_CONTROLLER_RECEIPT, TYP_GRANT, TYP_READ_MANDATE)
+
+
+class IssuerDescriptor:
+    """A pinned ``(issuer, typ, kid)`` and the public key behind it.
+
+    Only :func:`load_issuer_descriptor` builds one, so ``kid`` is always the
+    RFC 7638 thumbprint of ``public_key``.
+    """
+
+    __slots__ = ("issuer", "typ", "kid", "public_key")
+
+    def __init__(self, issuer, typ, kid, public_key):
+        self.issuer = issuer
+        self.typ = typ
+        self.kid = kid
+        self.public_key = public_key
+
+    @property
+    def public_jwk(self):
+        """The bare OKP JWK (``kty``, ``crv``, ``x``) with no ``kid`` member."""
+        jwk = keys.public_jwk(self.public_key)
+        return {"kty": jwk["kty"], "crv": jwk["crv"], "x": jwk["x"]}
+
+    def to_dict(self):
+        return {
+            "issuer": self.issuer,
+            "typ": self.typ,
+            "kid": self.kid,
+            "publicKeyJwk": self.public_jwk,
+        }
+
+
+def load_issuer_descriptor(descriptor):
+    """Strictly parse an issuer descriptor and check its ``kid``.
+
+    The shape is exactly ``{issuer, typ, kid, publicKeyJwk: {kty, crv, x}}``
+    (the ``issuerDescriptor`` member of the HumanKey vector). ``typ`` must be
+    one of the civic-lab record types and ``kid`` must equal the RFC 7638
+    thumbprint of ``publicKeyJwk``; a descriptor whose ``kid`` names another
+    key is refused rather than corrected, because a verifier that trusted it
+    would resolve the wrong key for every record. Raises
+    :class:`ValidationError`; returns :class:`IssuerDescriptor`.
+    """
+    descriptor = _as_object(descriptor, "issuer descriptor")
+    _require_keys(descriptor, _DESCRIPTOR_KEYS, "issuer descriptor")
+    issuer = _require_identifier(descriptor, "issuer")
+    typ = descriptor["typ"]
+    if typ not in TYPS:
+        raise ValidationError("issuer descriptor typ must be one of %s" % ", ".join(TYPS))
+    kid = _require_identifier(descriptor, "kid")
+    jwk = descriptor["publicKeyJwk"]
+    _require_keys(jwk, _DESCRIPTOR_JWK_KEYS, "issuer descriptor publicKeyJwk")
+    public_key = keys.load_public_jwk(jwk)
+    if key_id_of(public_key) != kid:
+        raise ValidationError(
+            "issuer descriptor kid %r is not the RFC 7638 thumbprint of publicKeyJwk (%s)"
+            % (kid, key_id_of(public_key))
+        )
+    return IssuerDescriptor(issuer, typ, kid, public_key)
+
+
+def issuer_descriptor(issuer, typ, public_key):
+    """The descriptor a party publishes for one of its own signing keys."""
+    if typ not in TYPS:
+        raise ValidationError("typ must be one of %s" % ", ".join(TYPS))
+    if not isinstance(issuer, str) or not _IDENTIFIER_RE.match(issuer):
+        raise ValidationError("issuer must be a non-empty printable ASCII identifier")
+    return IssuerDescriptor(issuer, typ, key_id_of(public_key), public_key)
+
+
 class TrustedIssuerRegistry:
     """Which public key may sign which record type on behalf of which issuer.
 
@@ -370,6 +446,13 @@ class TrustedIssuerRegistry:
         kid = key_id_of(public_key)
         self._keys[(issuer, typ, kid)] = {"key": public_key, "retired": bool(retired)}
         return kid
+
+    def add_descriptor(self, descriptor, retired=False):
+        """Trust the key an :class:`IssuerDescriptor` (or its JSON) describes."""
+        if not isinstance(descriptor, IssuerDescriptor):
+            descriptor = load_issuer_descriptor(descriptor)
+        return self.add(descriptor.issuer, descriptor.typ, descriptor.public_key,
+                        retired=retired)
 
     def retire(self, issuer, typ, kid):
         entry = self._keys.get((issuer, typ, kid))
