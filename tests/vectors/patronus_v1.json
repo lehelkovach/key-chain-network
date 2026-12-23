@@ -1,0 +1,299 @@
+{
+  "description": "Patronus contracts v1 test vectors. The key is RFC 8032 test key 1: public, test-only.",
+  "domainPrefix": "patronus.v1.<type>\\n",
+  "testSeedHex": "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
+  "keyId": "ed25519:11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+  "records": [
+    {
+      "name": "proposal",
+      "record": {
+        "type": "Proposal",
+        "version": 1,
+        "id": "prop-0001",
+        "owner": "ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "executor": "executor.local-test",
+        "action": "form.submit",
+        "target": {
+          "kind": "web-form",
+          "uri": "http://127.0.0.1:8099/forms/rate"
+        },
+        "fields": [
+          {
+            "name": "rate",
+            "value": 120,
+            "tier": "private",
+            "source": "memory:fact-rate-v1"
+          },
+          {
+            "name": "password",
+            "valueDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "tier": "secret",
+            "source": "vault:item-1"
+          }
+        ],
+        "dataRelease": [
+          {
+            "ref": "memory:fact-rate-v1",
+            "tier": "private",
+            "to": "executor.local-test"
+          }
+        ],
+        "costCeiling": {
+          "currency": "USD",
+          "amountMinor": 0
+        },
+        "createdAt": "2026-12-17T12:00:00Z",
+        "expiresAt": "2026-12-17T13:00:00Z",
+        "nonce": "n-0123456789abcdef"
+      },
+      "canonical": "{\"action\":\"form.submit\",\"costCeiling\":{\"amountMinor\":0,\"currency\":\"USD\"},\"createdAt\":\"2026-12-17T12:00:00Z\",\"dataRelease\":[{\"ref\":\"memory:fact-rate-v1\",\"tier\":\"private\",\"to\":\"executor.local-test\"}],\"executor\":\"executor.local-test\",\"expiresAt\":\"2026-12-17T13:00:00Z\",\"fields\":[{\"name\":\"rate\",\"source\":\"memory:fact-rate-v1\",\"tier\":\"private\",\"value\":120},{\"name\":\"password\",\"source\":\"vault:item-1\",\"tier\":\"secret\",\"valueDigest\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}],\"id\":\"prop-0001\",\"nonce\":\"n-0123456789abcdef\",\"owner\":\"ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"target\":{\"kind\":\"web-form\",\"uri\":\"http://127.0.0.1:8099/forms/rate\"},\"type\":\"Proposal\",\"version\":1}",
+      "digest": "sha256:2b8c96662a48b6adb2c3709b406fc1d945d97a93ec0170a1d80403c0f9de68ea",
+      "signingBytesBase64": "cGF0cm9udXMudjEuUHJvcG9zYWwKeyJhY3Rpb24iOiJmb3JtLnN1Ym1pdCIsImNvc3RDZWlsaW5nIjp7ImFtb3VudE1pbm9yIjowLCJjdXJyZW5jeSI6IlVTRCJ9LCJjcmVhdGVkQXQiOiIyMDI2LTEyLTE3VDEyOjAwOjAwWiIsImRhdGFSZWxlYXNlIjpbeyJyZWYiOiJtZW1vcnk6ZmFjdC1yYXRlLXYxIiwidGllciI6InByaXZhdGUiLCJ0byI6ImV4ZWN1dG9yLmxvY2FsLXRlc3QifV0sImV4ZWN1dG9yIjoiZXhlY3V0b3IubG9jYWwtdGVzdCIsImV4cGlyZXNBdCI6IjIwMjYtMTItMTdUMTM6MDA6MDBaIiwiZmllbGRzIjpbeyJuYW1lIjoicmF0ZSIsInNvdXJjZSI6Im1lbW9yeTpmYWN0LXJhdGUtdjEiLCJ0aWVyIjoicHJpdmF0ZSIsInZhbHVlIjoxMjB9LHsibmFtZSI6InBhc3N3b3JkIiwic291cmNlIjoidmF1bHQ6aXRlbS0xIiwidGllciI6InNlY3JldCIsInZhbHVlRGlnZXN0Ijoic2hhMjU2OmFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWEifV0sImlkIjoicHJvcC0wMDAxIiwibm9uY2UiOiJuLTAxMjM0NTY3ODlhYmNkZWYiLCJvd25lciI6ImVkMjU1MTk6QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQSIsInRhcmdldCI6eyJraW5kIjoid2ViLWZvcm0iLCJ1cmkiOiJodHRwOi8vMTI3LjAuMC4xOjgwOTkvZm9ybXMvcmF0ZSJ9LCJ0eXBlIjoiUHJvcG9zYWwiLCJ2ZXJzaW9uIjoxfQ==",
+      "signed": {
+        "type": "Proposal",
+        "version": 1,
+        "id": "prop-0001",
+        "owner": "ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "executor": "executor.local-test",
+        "action": "form.submit",
+        "target": {
+          "kind": "web-form",
+          "uri": "http://127.0.0.1:8099/forms/rate"
+        },
+        "fields": [
+          {
+            "name": "rate",
+            "value": 120,
+            "tier": "private",
+            "source": "memory:fact-rate-v1"
+          },
+          {
+            "name": "password",
+            "valueDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "tier": "secret",
+            "source": "vault:item-1"
+          }
+        ],
+        "dataRelease": [
+          {
+            "ref": "memory:fact-rate-v1",
+            "tier": "private",
+            "to": "executor.local-test"
+          }
+        ],
+        "costCeiling": {
+          "currency": "USD",
+          "amountMinor": 0
+        },
+        "createdAt": "2026-12-17T12:00:00Z",
+        "expiresAt": "2026-12-17T13:00:00Z",
+        "nonce": "n-0123456789abcdef",
+        "signature": {
+          "alg": "Ed25519",
+          "keyId": "ed25519:11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+          "value": "vsoQ1DcydZEdzEjbdmuqeK7IeG1XNmJulqnCW-LuIFw4ZW3Kw6n2TIgX-5LMkawtAE4ewz8nkFce5sO5wYI8CQ"
+        }
+      }
+    },
+    {
+      "name": "mandate",
+      "record": {
+        "type": "Mandate",
+        "version": 1,
+        "id": "mand-0001",
+        "issuer": "ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "holder": "executor.local-test",
+        "audience": "http://127.0.0.1:8099",
+        "scope": {
+          "proposalDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "uses": 1,
+        "budget": {
+          "currency": "USD",
+          "amountMinor": 0
+        },
+        "notBefore": "2026-12-17T12:00:00Z",
+        "expiresAt": "2026-12-17T13:00:00Z",
+        "depth": 0,
+        "approval": {
+          "method": "webauthn",
+          "credentialId": "cred-test-1",
+          "challenge": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "assertionDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        }
+      },
+      "canonical": "{\"approval\":{\"assertionDigest\":\"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"challenge\":\"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"credentialId\":\"cred-test-1\",\"method\":\"webauthn\"},\"audience\":\"http://127.0.0.1:8099\",\"budget\":{\"amountMinor\":0,\"currency\":\"USD\"},\"depth\":0,\"expiresAt\":\"2026-12-17T13:00:00Z\",\"holder\":\"executor.local-test\",\"id\":\"mand-0001\",\"issuer\":\"ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"notBefore\":\"2026-12-17T12:00:00Z\",\"scope\":{\"proposalDigest\":\"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"type\":\"Mandate\",\"uses\":1,\"version\":1}",
+      "digest": "sha256:c4d67cde87abf3bb2a88ae33c08eada6bb6d2c5ece4f499b5111e64db1ee6de7",
+      "signingBytesBase64": "cGF0cm9udXMudjEuTWFuZGF0ZQp7ImFwcHJvdmFsIjp7ImFzc2VydGlvbkRpZ2VzdCI6InNoYTI1NjpjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjIiwiY2hhbGxlbmdlIjoic2hhMjU2OmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmIiLCJjcmVkZW50aWFsSWQiOiJjcmVkLXRlc3QtMSIsIm1ldGhvZCI6IndlYmF1dGhuIn0sImF1ZGllbmNlIjoiaHR0cDovLzEyNy4wLjAuMTo4MDk5IiwiYnVkZ2V0Ijp7ImFtb3VudE1pbm9yIjowLCJjdXJyZW5jeSI6IlVTRCJ9LCJkZXB0aCI6MCwiZXhwaXJlc0F0IjoiMjAyNi0xMi0xN1QxMzowMDowMFoiLCJob2xkZXIiOiJleGVjdXRvci5sb2NhbC10ZXN0IiwiaWQiOiJtYW5kLTAwMDEiLCJpc3N1ZXIiOiJlZDI1NTE5OkFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUEiLCJub3RCZWZvcmUiOiIyMDI2LTEyLTE3VDEyOjAwOjAwWiIsInNjb3BlIjp7InByb3Bvc2FsRGlnZXN0Ijoic2hhMjU2OmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmIifSwidHlwZSI6Ik1hbmRhdGUiLCJ1c2VzIjoxLCJ2ZXJzaW9uIjoxfQ==",
+      "signed": {
+        "type": "Mandate",
+        "version": 1,
+        "id": "mand-0001",
+        "issuer": "ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "holder": "executor.local-test",
+        "audience": "http://127.0.0.1:8099",
+        "scope": {
+          "proposalDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "uses": 1,
+        "budget": {
+          "currency": "USD",
+          "amountMinor": 0
+        },
+        "notBefore": "2026-12-17T12:00:00Z",
+        "expiresAt": "2026-12-17T13:00:00Z",
+        "depth": 0,
+        "approval": {
+          "method": "webauthn",
+          "credentialId": "cred-test-1",
+          "challenge": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "assertionDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        },
+        "signature": {
+          "alg": "Ed25519",
+          "keyId": "ed25519:11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+          "value": "c2p-tWXL_AiMdMmuiZMJ8DThLpij8WSOFqlQC1edaWh8c56kE17OYgijij9lCXd2TsUy3HRzyocwy4AzZrRPCQ"
+        }
+      }
+    },
+    {
+      "name": "computeJob",
+      "record": {
+        "type": "ComputeJob",
+        "version": 1,
+        "id": "job-0001",
+        "owner": "ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "route": "local",
+        "model": "stub-local-1",
+        "inputLabel": "private",
+        "inputCommitment": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "mandate": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "budget": {
+          "currency": "USD",
+          "amountMinor": 0
+        },
+        "deadline": "2026-12-17T12:05:00Z"
+      },
+      "canonical": "{\"budget\":{\"amountMinor\":0,\"currency\":\"USD\"},\"deadline\":\"2026-12-17T12:05:00Z\",\"id\":\"job-0001\",\"inputCommitment\":\"sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"inputLabel\":\"private\",\"mandate\":\"sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"model\":\"stub-local-1\",\"owner\":\"ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"route\":\"local\",\"type\":\"ComputeJob\",\"version\":1}",
+      "digest": "sha256:12cfdcca08dec42671912acd6b26d89cd68a3a5890ba76f3d535058a02fc46bb",
+      "signingBytesBase64": "cGF0cm9udXMudjEuQ29tcHV0ZUpvYgp7ImJ1ZGdldCI6eyJhbW91bnRNaW5vciI6MCwiY3VycmVuY3kiOiJVU0QifSwiZGVhZGxpbmUiOiIyMDI2LTEyLTE3VDEyOjA1OjAwWiIsImlkIjoiam9iLTAwMDEiLCJpbnB1dENvbW1pdG1lbnQiOiJzaGEyNTY6ZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZCIsImlucHV0TGFiZWwiOiJwcml2YXRlIiwibWFuZGF0ZSI6InNoYTI1NjplZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlIiwibW9kZWwiOiJzdHViLWxvY2FsLTEiLCJvd25lciI6ImVkMjU1MTk6QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQSIsInJvdXRlIjoibG9jYWwiLCJ0eXBlIjoiQ29tcHV0ZUpvYiIsInZlcnNpb24iOjF9",
+      "signed": {
+        "type": "ComputeJob",
+        "version": 1,
+        "id": "job-0001",
+        "owner": "ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "route": "local",
+        "model": "stub-local-1",
+        "inputLabel": "private",
+        "inputCommitment": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "mandate": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "budget": {
+          "currency": "USD",
+          "amountMinor": 0
+        },
+        "deadline": "2026-12-17T12:05:00Z",
+        "signature": {
+          "alg": "Ed25519",
+          "keyId": "ed25519:11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+          "value": "gGKhz0zkEljwYpaRjAxFeuzKkTgN4nkRA-5helF8C9TaVB4SDZWGpZmey990mKAZA08EOC_MRXiw8l1dNHQ7Bg"
+        }
+      }
+    },
+    {
+      "name": "receipt",
+      "record": {
+        "type": "Receipt",
+        "version": 1,
+        "id": "rcpt-0001",
+        "mandate": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "proposal": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "executor": "executor.local-test",
+        "action": "form.submit",
+        "outcome": "verified",
+        "evidence": {
+          "kind": "read-back",
+          "ref": "http://127.0.0.1:8099/records/42"
+        },
+        "at": "2026-12-17T12:01:00Z"
+      },
+      "canonical": "{\"action\":\"form.submit\",\"at\":\"2026-12-17T12:01:00Z\",\"evidence\":{\"kind\":\"read-back\",\"ref\":\"http://127.0.0.1:8099/records/42\"},\"executor\":\"executor.local-test\",\"id\":\"rcpt-0001\",\"mandate\":\"sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"outcome\":\"verified\",\"proposal\":\"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"type\":\"Receipt\",\"version\":1}",
+      "digest": "sha256:96d873b11352196e3b12ba9099f05b886d0c41c39255ca1a9388e0b98f617afa",
+      "signingBytesBase64": "cGF0cm9udXMudjEuUmVjZWlwdAp7ImFjdGlvbiI6ImZvcm0uc3VibWl0IiwiYXQiOiIyMDI2LTEyLTE3VDEyOjAxOjAwWiIsImV2aWRlbmNlIjp7ImtpbmQiOiJyZWFkLWJhY2siLCJyZWYiOiJodHRwOi8vMTI3LjAuMC4xOjgwOTkvcmVjb3Jkcy80MiJ9LCJleGVjdXRvciI6ImV4ZWN1dG9yLmxvY2FsLXRlc3QiLCJpZCI6InJjcHQtMDAwMSIsIm1hbmRhdGUiOiJzaGEyNTY6ZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZSIsIm91dGNvbWUiOiJ2ZXJpZmllZCIsInByb3Bvc2FsIjoic2hhMjU2OmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmIiLCJ0eXBlIjoiUmVjZWlwdCIsInZlcnNpb24iOjF9",
+      "signed": {
+        "type": "Receipt",
+        "version": 1,
+        "id": "rcpt-0001",
+        "mandate": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "proposal": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "executor": "executor.local-test",
+        "action": "form.submit",
+        "outcome": "verified",
+        "evidence": {
+          "kind": "read-back",
+          "ref": "http://127.0.0.1:8099/records/42"
+        },
+        "at": "2026-12-17T12:01:00Z",
+        "signature": {
+          "alg": "Ed25519",
+          "keyId": "ed25519:11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+          "value": "aqh9GIgGHG39qS1ZvhDIyhzgJtbtW9S7wBljeTxI8OQBFzF2I1sIKNmJFjNWGT6nobUInuatApq8S4A3XofaAw"
+        }
+      }
+    },
+    {
+      "name": "snapshotManifest",
+      "record": {
+        "type": "SnapshotManifest",
+        "version": 1,
+        "owner": "ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "sequence": 1,
+        "parent": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "keyEpoch": 1,
+        "objects": [
+          {
+            "path": "ksg/owner-snapshot.json.enc",
+            "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+            "size": 2048
+          }
+        ],
+        "locations": [
+          {
+            "kind": "directory",
+            "uri": "file:///tmp/patronus-test/a"
+          }
+        ],
+        "createdAt": "2026-12-17T12:10:00Z"
+      },
+      "canonical": "{\"createdAt\":\"2026-12-17T12:10:00Z\",\"keyEpoch\":1,\"locations\":[{\"kind\":\"directory\",\"uri\":\"file:///tmp/patronus-test/a\"}],\"objects\":[{\"digest\":\"sha256:1111111111111111111111111111111111111111111111111111111111111111\",\"path\":\"ksg/owner-snapshot.json.enc\",\"size\":2048}],\"owner\":\"ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"parent\":\"sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"sequence\":1,\"type\":\"SnapshotManifest\",\"version\":1}",
+      "digest": "sha256:dcfcab062f8acf04e8eac9b58eccc714f21d6d4d7dfda4be2e195696437e9051",
+      "signingBytesBase64": "cGF0cm9udXMudjEuU25hcHNob3RNYW5pZmVzdAp7ImNyZWF0ZWRBdCI6IjIwMjYtMTItMTdUMTI6MTA6MDBaIiwia2V5RXBvY2giOjEsImxvY2F0aW9ucyI6W3sia2luZCI6ImRpcmVjdG9yeSIsInVyaSI6ImZpbGU6Ly8vdG1wL3BhdHJvbnVzLXRlc3QvYSJ9XSwib2JqZWN0cyI6W3siZGlnZXN0Ijoic2hhMjU2OjExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTEiLCJwYXRoIjoia3NnL293bmVyLXNuYXBzaG90Lmpzb24uZW5jIiwic2l6ZSI6MjA0OH1dLCJvd25lciI6ImVkMjU1MTk6QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQSIsInBhcmVudCI6InNoYTI1NjpmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmIiwic2VxdWVuY2UiOjEsInR5cGUiOiJTbmFwc2hvdE1hbmlmZXN0IiwidmVyc2lvbiI6MX0=",
+      "signed": {
+        "type": "SnapshotManifest",
+        "version": 1,
+        "owner": "ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "sequence": 1,
+        "parent": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "keyEpoch": 1,
+        "objects": [
+          {
+            "path": "ksg/owner-snapshot.json.enc",
+            "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+            "size": 2048
+          }
+        ],
+        "locations": [
+          {
+            "kind": "directory",
+            "uri": "file:///tmp/patronus-test/a"
+          }
+        ],
+        "createdAt": "2026-12-17T12:10:00Z",
+        "signature": {
+          "alg": "Ed25519",
+          "keyId": "ed25519:11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+          "value": "uD7ANDM84evokeg8P5DwnTFAOQ8FROvyH3CmbeQqdIO6Fw724KW-AFpfgsy-UN1WWPuk83V2wVAbUY-Q_8KCCg"
+        }
+      }
+    }
+  ]
+}
